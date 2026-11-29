@@ -1,7 +1,31 @@
 
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { supabase } from "./supabase";
 
 function App() {
+  const [cards, setCards] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    async function fetchCards() {
+      const { data, error } = await supabase
+        .from("cards")
+        .select("*");
+
+      if (error) {
+        setError("Impossible de charger les cartes.");
+        console.error(error);
+      } else {
+        setCards(data || []);
+      }
+
+      setLoading(false);
+    }
+
+    fetchCards();
+  }, []);
+
   return (
     <div className="app">
       <header className="header">
@@ -63,27 +87,19 @@ function App() {
               <span className="subtitle">DÉCOUVRE TON PROCHAIN PACK</span>
               <h2>LES PACKS</h2>
             </div>
-            <span className="pack-count">
-              COLLECTION PRIVÉE
-            </span>
+            <span className="pack-count">COLLECTION PRIVÉE</span>
           </div>
 
           <div className="pack-box">
             <div className="pack-visual">🎴</div>
-
             <div className="pack-info">
-              <span className="subtitle">
-                PACK CLUB ORIGINAL
-              </span>
-
+              <span className="subtitle">PACK CLUB ORIGINAL</span>
               <h3>LE PACK CLASSIQUE</h3>
-
               <p>
                 Découvre les cartes de ton groupe.
                 Chaque carte possède son nom,
                 son image et sa rareté.
               </p>
-
               <button className="main-button" disabled>
                 BIENTÔT DISPONIBLE
               </button>
@@ -92,22 +108,39 @@ function App() {
         </section>
 
         <section className="collection-section" id="collection">
-          <span className="subtitle">
-            TON ESPACE PERSONNEL
-          </span>
-
+          <span className="subtitle">TON ESPACE PERSONNEL</span>
           <h2>MA COLLECTION</h2>
+          <p>Retrouve ici toutes les cartes disponibles.</p>
 
-          <p>
-            Retrouve ici toutes les cartes que tu as obtenues.
-          </p>
+          {loading && <p>Chargement des cartes...</p>}
 
-          <div className="collection-empty">
-            <span>🃏</span>
-            <h3>TA COLLECTION EST VIDE</h3>
-            <p>
-              Tes premières cartes apparaîtront ici.
-            </p>
+          {error && <p>{error}</p>}
+
+          {!loading && !error && cards.length === 0 && (
+            <div className="collection-empty">
+              <span>🃏</span>
+              <h3>AUCUNE CARTE POUR LE MOMENT</h3>
+              <p>Les cartes apparaîtront ici.</p>
+            </div>
+          )}
+
+          <div className="cards-grid">
+            {cards.map((card) => (
+              <div className="collection-card" key={card.id}>
+                {card.image && (
+                  <img
+                    src={card.image}
+                    alt={card.name}
+                  />
+                )}
+
+                <span className="card-rarity">
+                  {card.rarity}
+                </span>
+
+                <h3>{card.name}</h3>
+              </div>
+            ))}
           </div>
         </section>
       </main>
@@ -116,7 +149,6 @@ function App() {
         <div className="logo">
           PACK<span>CLUB</span>
         </div>
-
         <p>© 2026 PACK CLUB · COLLECT YOUR CREW</p>
       </footer>
     </div>
