@@ -23,6 +23,341 @@ body {
   background: #080b10;
 }
 
+/* =====================================
+   PACK CLUB — PREMIUM CARD EFFECTS
+===================================== */
+
+.player-card {
+  isolation: isolate;
+  position: relative;
+  overflow: hidden;
+  border-width: 2px;
+  border-radius: 15px;
+  transform-style: preserve-3d;
+  transition:
+    transform .4s ease,
+    box-shadow .4s ease,
+    filter .4s ease;
+}
+
+.player-card::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  opacity: .15;
+  background: linear-gradient(
+    115deg,
+    transparent 20%,
+    #ffffff55 45%,
+    transparent 65%
+  );
+  transform: translateX(-120%);
+  transition: transform .7s ease;
+}
+
+.player-card:hover::before {
+  transform: translateX(120%);
+}
+
+.player-card:hover {
+  transform: translateY(-9px) scale(1.035);
+}
+
+.card-image {
+  position: relative;
+  z-index: 1;
+  border-radius: 9px;
+}
+
+.card-image img {
+  transition: transform .6s ease, filter .5s ease;
+}
+
+.player-card:hover .card-image img {
+  transform: scale(1.06);
+}
+
+.card-name {
+  position: relative;
+  z-index: 3;
+  text-shadow: 0 2px 8px #000;
+}
+
+.card-rarity {
+  position: relative;
+  z-index: 4;
+  backdrop-filter: blur(8px);
+}
+
+/* COMMUNE — finition argentée */
+
+.rarity-commun {
+  border-color: #b7c0ca;
+  background: linear-gradient(145deg, #59636f, #171d25 75%);
+  box-shadow: 0 8px 20px #0006;
+}
+
+.rarity-commun::after {
+  content: "";
+  position: absolute;
+  inset: 5px;
+  z-index: 2;
+  border: 1px solid #ffffff35;
+  border-radius: 9px;
+  pointer-events: none;
+}
+
+.rarity-commun .card-rarity {
+  color: #e5eaf0;
+  background: #ffffff20;
+}
+
+/* RARE — énergie bleue */
+
+.rarity-rare {
+  border-color: #48baff;
+  background: linear-gradient(145deg, #164f85, #09182d 75%);
+  box-shadow:
+    0 0 12px #249bff60,
+    0 0 30px #249bff25;
+}
+
+.rarity-rare::after {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  z-index: 2;
+  pointer-events: none;
+  background: linear-gradient(
+    120deg,
+    transparent 40%,
+    #54c8ff35 50%,
+    transparent 60%
+  );
+  animation: rareGlow 5s linear infinite;
+}
+
+.rarity-rare .card-rarity {
+  color: #c8efff;
+  background: #168bdc55;
+  border: 1px solid #8bdcff80;
+}
+
+@keyframes rareGlow {
+  from { transform: translateX(-35%) rotate(20deg); }
+  to { transform: translateX(35%) rotate(20deg); }
+}
+
+/* EPIQUE — aura violette */
+
+.rarity-epique {
+  border: 2px solid #cf70ff;
+  background: linear-gradient(145deg, #56227e, #190d2c 75%);
+  box-shadow:
+    0 0 15px #b84dff80,
+    0 0 40px #9b32ff35;
+}
+
+.rarity-epique::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse at 50% 0%, #e5a0ff45, transparent 55%),
+    linear-gradient(130deg, transparent 25%, #d77aff25 50%, transparent 75%);
+  background-size: 100% 100%, 220% 220%;
+  animation: epicEnergy 4s ease-in-out infinite alternate;
+}
+
+.rarity-epique .card-rarity {
+  color: #f0caff;
+  background: #9c3be866;
+  border: 1px solid #e4a5ff;
+}
+
+@keyframes epicEnergy {
+  from { background-position: 0 0, 0% 0%; }
+  to { background-position: 0 0, 100% 100%; }
+}
+
+/* LEGENDAIRE — puissance dorée */
+
+.rarity-legendaire {
+  border: 2px solid #ffd15c;
+  background: linear-gradient(145deg, #79501b, #261707 75%);
+  box-shadow:
+    0 0 18px #ffbd45a0,
+    0 0 45px #ffae263d;
+  animation: legendaryPulse 3s ease-in-out infinite;
+}
+
+.rarity-legendaire::after {
+  content: "";
+  position: absolute;
+  inset: -60%;
+  z-index: 2;
+  pointer-events: none;
+  background: conic-gradient(
+    from 0deg,
+    transparent,
+    #ffe49a30,
+    transparent,
+    #ffbc4535,
+    transparent
+  );
+  animation: legendarySpin 9s linear infinite;
+}
+
+.rarity-legendaire .card-rarity {
+  color: #fff1bd;
+  background: #b7781c88;
+  border: 1px solid #ffe29a;
+  box-shadow: 0 0 12px #ffcb55;
+}
+
+@keyframes legendarySpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes legendaryPulse {
+  0%, 100% {
+    box-shadow: 0 0 15px #ffbd4560, 0 0 30px #ffae2625;
+  }
+  50% {
+    box-shadow: 0 0 25px #ffcf65c0, 0 0 55px #ffae2660;
+  }
+}
+
+/* MYTHIQUE — effet cosmique ultime */
+
+.rarity-mythique {
+  border: 3px solid transparent;
+  background:
+    linear-gradient(145deg, #160d28, #090a16 75%) padding-box,
+    linear-gradient(
+      135deg,
+      #ff4c9a,
+      #ffd76b,
+      #8e55ff,
+      #48eaff,
+      #ff4c9a
+    ) border-box;
+  background-size: auto, 300% 300%;
+  animation: mythicBorder 4s linear infinite, mythicPulse 2.5s ease-in-out infinite;
+}
+
+.rarity-mythique::before {
+  content: "";
+  position: absolute;
+  inset: -50%;
+  z-index: 2;
+  pointer-events: none;
+  opacity: .8;
+  background: conic-gradient(
+    from 0deg,
+    transparent,
+    #ff4c9a55,
+    transparent,
+    #8e55ff65,
+    transparent,
+    #48eaff55,
+    transparent,
+    #ffd76b55,
+    transparent
+  );
+  animation: mythicSpin 5s linear infinite;
+}
+
+.rarity-mythique::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background:
+    linear-gradient(
+      120deg,
+      transparent 15%,
+      #ffffff40 35%,
+      transparent 55%
+    ),
+    radial-gradient(circle at 50% 10%, #ff70db45, transparent 60%);
+  background-size: 220% 100%, 100% 100%;
+  animation: mythicShine 3s ease-in-out infinite;
+}
+
+.rarity-mythique .card-rarity {
+  color: white;
+  background: linear-gradient(100deg, #e83d91, #7846df, #238dd9);
+  border: 1px solid #ffffffa0;
+  box-shadow: 0 0 18px #ec63ff;
+  text-shadow: 0 1px 5px #000;
+}
+
+.rarity-mythique .card-name {
+  color: #fff2c5;
+  text-shadow: 0 0 10px #ff65e5, 0 2px 5px #000;
+}
+
+@keyframes mythicBorder {
+  0% { background-position: 0 0, 0% 50%; }
+  100% { background-position: 0 0, 100% 50%; }
+}
+
+@keyframes mythicSpin {
+  to { transform: rotate(360deg); }
+}
+
+@keyframes mythicShine {
+  0%, 100% { background-position: -100% 0, 0 0; }
+  50% { background-position: 100% 0, 0 0; }
+}
+
+@keyframes mythicPulse {
+  0%, 100% {
+    filter: brightness(1);
+    box-shadow: 0 0 18px #ff4c9a70, 0 0 35px #8e55ff35;
+  }
+  50% {
+    filter: brightness(1.2);
+    box-shadow: 0 0 30px #ff4c9ab0, 0 0 65px #8e55ff75;
+  }
+}
+
+/* DOUBLONS */
+
+.duplicate-badge {
+  border: 2px solid #fff;
+  box-shadow: 0 0 15px #b6ff4680;
+  animation: duplicatePop .4s ease-out;
+}
+
+@keyframes duplicatePop {
+  from { transform: scale(.4) rotate(-15deg); }
+  to { transform: scale(1) rotate(0); }
+}
+
+/* Respect des préférences d'accessibilité */
+
+@media (prefers-reduced-motion: reduce) {
+  .player-card,
+  .player-card::before,
+  .rarity-rare::after,
+  .rarity-epique::after,
+  .rarity-legendaire,
+  .rarity-legendaire::after,
+  .rarity-mythique,
+  .rarity-mythique::before,
+  .rarity-mythique::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
 button, input, select {
   font: inherit;
 }
