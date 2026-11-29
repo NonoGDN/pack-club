@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pack Opening</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,sans-serif;background:#12121c;color:#eee;text-align:center}
+header{display:flex;justify-content:space-between;align-items:center;padding:12px 20px;background:#1c1c2c}
+button{background:#6c5ce7;color:#fff;border:0;padding:10px 18px;border-radius:8px;cursor:pointer;font-size:15px;margin:4px}
+button:hover{filter:brightness(1.2)}
+input,select{padding:9px;border-radius:8px;border:1px solid #444;background:#222;color:#eee;margin:4px}
+.box{max-width:420px;margin:60px auto;background:#1c1c2c;padding:24px;border-radius:12px}
+.hidden{display:none}
+.cards{display:flex;flex-wrap:wrap;gap:14px;justify-content:center;margin:20px}
+.card{width:150px;height:220px;border-radius:12px;border:4px solid var(--c);background:#222;overflow:hidden;
+  display:flex;flex-direction:column;box-shadow:0 0 14px var(--c);position:relative}
+.card img{width:100%;height:150px;object-fit:cover;background:#333}
+.card .ph{height:150px;display:flex;align-items:center;justify-content:center;font-size:50px;background:#333}
+.card b{padding:6px 4px 0;font-size:14px}
+.card small{color:var(--c);font-weight:bold}
+.back{background:repeating-linear-gradient(45deg,#6c5ce7,#6c5ce7 10px,#4b3fc4 10px,#4b3fc4 20px);
+  cursor:pointer;align-items:center;justify-content:center;font-size:40px;box-shadow:none;border-color:#fff}
+.count{position:absolute;top:4px;right:4px;background:#000a;padding:2px 7px;border-radius:10px;font-size:12px}
+#msg{color:#ff7675;min-height:20px}
+.odds{font-size:12px;color:#999}
+</style>
+</head>
+<body>
+
+<!-- CONNEXION -->
+<div id="auth" class="box">
+  <h2>🎴 Pack Opening</h2>
+  <input id="u" placeholder="Nom d'utilisateur"><br>
+  <input id="p" type="password" placeholder="Mot de passe"><br>
+  <button onclick="login()">Connexion</button>
+  <button onclick="register()">Créer un compte</button>
+  <div id="msg"></div>
+</div>
+
+<!-- APP -->
+<div id="app" class="hidden">
+  <header>
+    <span>👤 <b id="who"></b></span>
+    <span>
+      <button onclick="show('game')">Ouvrir un pack</button>
+      <button onclick="show('coll')">Collection</button>
+      <button id="adminBtn" onclick="show('admin')">Admin</button>
+      <button onclick="logout()" style="background:#d63031">Déconnexion</button>
+    </span>
+  </header>
+
+  <section id="game">
+    <h2>Ouvre ton pack (5 cartes)</h2>
+    <button onclick="openPack()" style="font-size:20px">📦 Ouvrir un pack</button>
+    <p class="odds" id="odds"></p>
+    <div id="pack" class="cards"></div>
+  </section>
+
+  <section id="coll" class="hidden">
+    <h2>Ma collection</h2>
+    <div id="collList" class="cards"></div>
+  </section>
+
+  <section id="admin" class="hidden">
+    <h2>Créer une carte</h2>
+    <input id="cn" placeholder="Nom de la carte">
+    <select id="cr"></select><br>
+    <input id="cf" type="file" accept="image/*"><br>
+    <small>ou lien d'image :</small>
+    <input id="cu" placeholder="https://..."><br>
+    <button onclick="addCard()">Ajouter la carte</button>
+    <h3>Toutes les cartes</h3>
+    <div id="allCards" class="cards"></div>
+  </section>
+</div>
+
+<script>
+const RARITIES=[
+ {n:"Basique",w:55,c:"#b2bec3"},
+ {n:"Pas mal",w:26,c:"#55efc4"},
+ {n:"Cool",w:12,c:"#74b9ff"},
+ {n:"Rare",w:5,c:"#a29bfe"},
+ {n:"Super rare",w:1.8,c:"#fdcb6e"},
+ {n:"Suprême",w:0.2,c:"#ff4d6d"}
+];
+const $=id=>document.getElementById(id);
+const load=(k,d)=>JSON.parse(localStorage.getItem(k)||JSON.stringify(d));
+const save=(k,v)=>localStorage.setItem(k,JSON.stringify(v));
+
+async function hash(s){
+  if(!crypto.subtle) return btoa(s);
+  const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(s));
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("");
+}
+
+// Initialisation : admin + cartes de départ
+async function init(){
+  const users=load("users",{});
+  if(!users.admin){ users.admin={pw:await hash("admin123"),admin:true,inv:{}}; save("users",users); }
+  if(!load("cards",[]).length){
+    const emojis=["🐱","🐶","🦊","🐼","🦁","🐉"];
+    const cards=[];
+    RARITIES.forEach((r,i)=>{
+      for(let k=0;k<(i<3?3:2);k++)
+        cards.push({id:crypto.randomUUID?crypto.randomUUID():Date.now()+""+i+k,name:r.n+" #"+(k+1),rarity:i,emoji:emojis[i]});
+    });
+    save("cards",cards);
+  }
+  $("cr").innerHTML=RARITIES.map((r,i)=>`<option value="${i}">${r.n}</option>`).join("");
+  $("odds").textContent="Chances : "+RARITIES.map(r=>r.n+" "+r.w+"%").join(" · ");
+  const s=sessionStorage.getItem("me"); if(s&&users[s]) enter(s);
+}
+
+let me=null;
+function msg(t){$("msg").textContent=t}
+async function register(){
+  const u=$("u").value.trim(),p=$("p").value;
+  if(u.length<3||p.length<4) return msg("Nom ≥ 3 caractères, mot de passe ≥ 4.");
+  const users=load("users",{});
+  if(users[u]) return msg("Ce nom existe déjà.");
+  users[u]={pw:await hash(p),admin:false,inv:{}}; save("users",users); enter(u);
+}
+async function login(){
+  const u=$("u").value.trim(),users=load("users",{});
+  if(!users[u]||users[u].pw!==await hash($("p").value)) return msg("Identifiants incorrects.");
+  enter(u);
+}
+function enter(u){
+  me=u; sessionStorage.setItem("me",u);
+  $("auth").classList.add("hidden"); $("app").classList.remove("hidden");
+  $("who").textContent=u+(load("users",{})[u].admin?" (admin)":"");
+  $("adminBtn").classList.toggle("hidden",!load("users",{})[u].admin);
+  show("game");
+}
+function logout(){sessionStorage.removeItem("me");location.reload()}
+function show(id){
+  ["game","coll","admin"].forEach(s=>$(s).classList.toggle("hidden",s!==id));
+  if(id==="coll")renderColl(); if(id==="admin")renderAll();
+}
+
+function cardHTML(c,count){
+  const r=RARITIES[c.rarity];
+  const img=c.img?`<img src="${c.img}">`:`<div class="ph">${c.emoji||"❓"}</div>`;
+  return `<div class="card" style="--c:${r.c}">${count>1?`<span class="count">x${count}</span>`:""}${img}<b>${c.name}</b><small>${r.n}</small></div>`;
+}
+
+function pickRarity(){
+  const total=RARITIES.reduce((a,r)=>a+r.w,0);
+  let x=Math.random()*total;
+  for(let i=0;i<RARITIES.length;i++){ x-=RARITIES[i].w; if(x<0) return i; }
+  return 0;
+}
+function pickCard(cards){
+  let r=pickRarity();
+  // si aucune carte de cette rareté, on descend
+  while(r>=0 && !cards.some(c=>c.rarity===r)) r--;
+  if(r<0) r=cards[0].rarity;
+  const pool=cards.filter(c=>c.rarity===r);
+  return pool[Math.floor(Math.random()*pool.length)];
+}
+
+function openPack(){
+  const cards=load("cards",[]);
+  if(!cards.length) return alert("Aucune carte disponible.");
+  const drawn=Array.from({length:5},()=>pickCard(cards));
+  const users=load("users",{});
+  drawn.forEach(c=>users[me].inv[c.id]=(users[me].inv[c.id]||0)+1);
+  save("users",users);
+  const box=$("pack"); box.innerHTML="";
+  drawn.forEach(c=>{
+    const d=document.createElement("div");
+    d.className="card back"; d.textContent="❔";
+    d.onclick=()=>{d.outerHTML=cardHTML(c,1)};
+    box.appendChild(d);
+  });
+}
+
+function renderColl(){
+  const cards=load("cards",[]),inv=load("users",{})[me].inv;
+  const owned=cards.filter(c=>inv[c.id]).sort((a,b)=>b.rarity-a.rarity);
+  $("collList").innerHTML=owned.length?owned.map(c=>cardHTML(c,inv[c.id])).join(""):"Aucune carte pour l'instant.";
+}
+
+// ADMIN
+function addCard(){
+  const name=$("cn").value.trim(); if(!name) return alert("Donne un nom.");
+  const rarity=+$("cr").value, file=$("cf").files[0], url=$("cu").value.trim();
+  const finish=img=>{
+    const cards=load("cards",[]);
+    cards.push({id:Date.now()+"",name,rarity,img});
+    try{save("cards",cards)}catch(e){return alert("Image trop lourde, utilise une plus petite.")}
+    $("cn").value="";$("cf").value="";$("cu").value=""; renderAll();
+  };
+  if(file){const fr=new FileReader();fr.onload=()=>finish(fr.result);fr.readAsDataURL(file);}
+  else finish(url||"");
+}
+function delCard(id){
+  save("cards",load("cards",[]).filter(c=>c.id!==id)); renderAll();
+}
+function renderAll(){
+  $("allCards").innerHTML=load("cards",[]).map(c=>
+    `<div>${cardHTML(c,1)}<button style="background:#d63031" onclick="delCard('${c.id}')">Supprimer</button></div>`).join("");
+}
+init();
+</script>
+</body>
+</html>
