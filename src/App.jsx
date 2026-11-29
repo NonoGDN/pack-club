@@ -1,6 +1,7 @@
 
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabase";
+import "./App.css";
 
 const ADMIN_ID = "bae2a36d-22e2-47b8-9839-f0a84ae9a576";
 const BUCKET = "card-images";
@@ -19,6 +20,7 @@ function App() {
 
   const [saving, setSaving] = useState(false);
   const [opening, setOpening] = useState(false);
+  const [revealed, setRevealed] = useState(false);
   const [packCards, setPackCards] = useState([]);
   const [message, setMessage] = useState("");
 
@@ -70,14 +72,25 @@ function App() {
       password,
     });
 
-    if (error) setMessage(error.message);
-    else setMessage("Connexion réussie !");
+    if (error) {
+      setMessage(error.message);
+    } else {
+      setMessage("Connexion réussie !");
+      setPassword("");
+    }
   }
 
   // DECONNEXION
   async function logout() {
-    await supabase.auth.signOut();
+    const { error } = await supabase.auth.signOut();
+
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+
     setPackCards([]);
+    setRevealed(false);
     setMessage("Déconnexion effectuée.");
   }
 
@@ -181,14 +194,14 @@ function App() {
     await fetchCards();
   }
 
-  // OUVRIR UN PACK DE 3 CARTES
+  // OUVERTURE DU PACK
   async function openPack() {
     if (!user) {
       setMessage("Connecte-toi pour ouvrir un pack !");
       return;
     }
 
-    if (opening) return;
+    if (opening || packCards.length > 0) return;
 
     if (cards.length < 3) {
       setMessage("Il faut au moins 3 cartes disponibles !");
@@ -196,19 +209,44 @@ function App() {
     }
 
     setOpening(true);
-    setMessage("");
+    setRevealed(false);
     setPackCards([]);
+    setMessage("");
 
     const { data, error } = await supabase.rpc("open_pack");
 
     if (error) {
       setMessage(error.message);
-    } else {
-      setPackCards(data || []);
-      setMessage("PACK OUVERT AVEC SUCCÈS !");
+      setOpening(false);
+      return;
     }
 
-    setOpening(false);
+    if (!data || data.length !== 3) {
+      setMessage("Le pack n'a pas pu générer 3 cartes.");
+      setOpening(false);
+      return;
+    }
+
+    setPackCards(data);
+
+    // Animation du booster
+    setTimeout(() => {
+      setOpening(false);
+      setRevealed(true);
+      setMessage("PACK OUVERT AVEC SUCCÈS !");
+    }, 1800);
+  }
+
+  function closePack() {
+    setPackCards([]);
+    setRevealed(false);
+  }
+
+  function getRarityClass(value) {
+    return value
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
   }
 
   return (
@@ -243,7 +281,6 @@ function App() {
         {/* ACCUEIL */}
         <section className="hero" id="accueil">
           <div className="hero-content">
-
             <span className="subtitle">
               LE JEU DE COLLECTION ENTRE POTES
             </span>
@@ -265,7 +302,6 @@ function App() {
             <a href="#packs" className="main-button">
               DÉCOUVRIR LES PACKS →
             </a>
-
           </div>
 
           <div className="hero-card">
@@ -298,10 +334,17 @@ function App() {
 
           <div className="pack-box">
 
-            <div className="pack-visual">🎴</div>
+            <div className={`pack-visual ${opening ? "pack-shaking" : ""}`}>
+              <div className="pack-light"></div>
+              <div className="pack-cover">
+                <span>PACK</span>
+                <strong>CLUB</strong>
+                <small>ORIGINAL · 3 CARTES</small>
+                <div className="pack-symbol">✦</div>
+              </div>
+            </div>
 
             <div className="pack-info">
-
               <span className="subtitle">
                 PACK CLUB ORIGINAL
               </span>
@@ -310,16 +353,18 @@ function App() {
 
               <p>
                 Découvre les cartes de ton groupe.
-                3 cartes aléatoires dans chaque pack !
+                Trois cartes aléatoires dans chaque pack.
               </p>
 
               <button
                 className="main-button"
                 onClick={openPack}
-                disabled={opening || cards.length < 3}
+                disabled={opening || packCards.length > 0 || cards.length < 3}
               >
                 {opening
-                  ? "OUVERTURE..."
+                  ? "OUVERTURE DU PACK..."
+                  : packCards.length > 0
+                  ? "PACK OUVERT"
                   : "OUVRIR UN PACK 🎴"}
               </button>
 
@@ -330,64 +375,71 @@ function App() {
               {cards.length < 3 && (
                 <p>Il faut au moins 3 cartes disponibles.</p>
               )}
-
             </div>
           </div>
 
-          {/* RESULTATS DU PACK */}
-          {packCards.length > 0 && (
-            <div className="pack-results">
+          {/* ANIMATION ET RESULTATS */}
+          {opening && (
+            <div className="opening-message">
+              <div className="opening-spinner"></div>
+              <h2>PRÉPARE-TOI...</h2>
+              <p>TON PACK EST EN TRAIN DE S'OUVRIR</p>
+            </div>
+          )}
 
-              <h2>TON PACK EST OUVERT ! 🎉</h2>
+          {revealed && packCards.length === 3 && (
+            <div className="pack-overlay">
 
-              <p>Voici les 3 cartes que tu as obtenues :</p>
+              <div className="pack-results">
+                <span className="subtitle">
+                  PACK CLUB ORIGINAL
+                </span>
 
-              <div className="cards-grid">
+                <h2>PACK OUVERT !</h2>
 
-                {packCards.map((card, index) => (
-                  <div className="collection-card" key={`${card.id}-${index}`}>
+                <p>TES 3 NOUVELLES CARTES</p>
 
-                    {card.image_url ? (
-                      <img src={card.image_url} alt={card.name} />
-                    ) : (
-                      <div className="card-player">🃏</div>
-                    )}
+                <div className="cards-grid pack-reveal-grid">
+                  {packCards.map((card, index) => (
+                    <div
+                      className={`collection-card pack-reveal rarity-${getRarityClass(card.rarity)}`}
+                      key={`${card.id}-${index}`}
+                      style={{ animationDelay: `${index * 0.8}s` }}
+                    >
+                      {card.image_url ? (
+                        <img src={card.image_url} alt={card.name} />
+                      ) : (
+                        <div className="card-player">🃏</div>
+                      )}
 
-                    <span className="card-rarity">
-                      {card.rarity}
-                    </span>
+                      <span className="card-rarity">
+                        {card.rarity}
+                      </span>
 
-                    <h3>{card.name}</h3>
+                      <h3>{card.name}</h3>
+                    </div>
+                  ))}
+                </div>
 
-                  </div>
-                ))}
-
+                <button className="main-button" onClick={closePack}>
+                  CONTINUER
+                </button>
               </div>
-
-              <button
-                className="main-button"
-                onClick={() => setPackCards([])}
-              >
-                FERMER LES RÉSULTATS
-              </button>
-
             </div>
           )}
 
         </section>
 
-        {/* COLLECTION GENERALE */}
+        {/* COLLECTION */}
         <section className="collection-section" id="collection">
 
-          <span className="subtitle">TA COLLECTION</span>
-
+          <span className="subtitle">COLLECTION</span>
           <h2>LES CARTES DU CLUB</h2>
 
           {loading && <p>Chargement...</p>}
 
           {!loading && (
             <div className="cards-grid">
-
               {cards.map((card) => (
                 <div className="collection-card" key={card.id}>
 
@@ -402,30 +454,25 @@ function App() {
                   </span>
 
                   <h3>{card.name}</h3>
-
                 </div>
               ))}
-
             </div>
           )}
 
           {!loading && cards.length === 0 && (
             <p>Aucune carte disponible.</p>
           )}
-
         </section>
 
-        {/* ADMINISTRATION */}
+        {/* ADMIN */}
         <section className="collection-section" id="admin">
 
           <span className="subtitle">ESPACE PRIVÉ</span>
-
           <h2>ADMINISTRATION</h2>
 
           {!isAdmin ? (
 
             <form onSubmit={login} className="admin-panel">
-
               <h3>CONNEXION ADMIN</h3>
 
               <input
@@ -447,13 +494,11 @@ function App() {
               <button className="main-button" type="submit">
                 SE CONNECTER
               </button>
-
             </form>
 
           ) : (
 
             <div className="admin-panel">
-
               <h3>BIENVENUE ADMIN 👑</h3>
 
               <form onSubmit={addCard}>
@@ -487,9 +532,7 @@ function App() {
                   id="card-image"
                   type="file"
                   accept="image/*"
-                  onChange={(e) =>
-                    setFile(e.target.files?.[0] || null)
-                  }
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
                   required
                 />
 
@@ -511,7 +554,6 @@ function App() {
 
               {cards.map((card) => (
                 <div className="admin-card" key={card.id}>
-
                   <span>
                     {card.name} — {card.rarity}
                   </span>
@@ -522,29 +564,23 @@ function App() {
                   >
                     SUPPRIMER
                   </button>
-
                 </div>
               ))}
-
             </div>
-
           )}
 
-          {message && <p>{message}</p>}
+          {message && <p className="status-message">{message}</p>}
 
         </section>
-
       </main>
 
       {/* FOOTER */}
       <footer>
-
         <div className="logo">
           PACK<span>CLUB</span>
         </div>
 
         <p>© 2026 PACK CLUB · COLLECT YOUR CREW</p>
-
       </footer>
 
     </div>
