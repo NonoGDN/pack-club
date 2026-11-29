@@ -814,3 +814,32 @@ footer p {
     text-align: center;
   }
 }
+
+.auth-tabs {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 25px;
+}
+
+.auth-tab {
+  flex: 1;
+  padding: 13px;
+  border: 1px solid #ffffff20;
+  border-radius: 7px;
+  background: #080c13;
+  color: #a4a8b2;
+  font-size: 11px;
+  font-weight: 900;
+  cursor: pointer;
+  transition: .2s;
+}
+
+.auth-tab.active {
+  background: #b6ff46;
+  border-color: #b6ff46;
+  color: #080a0e;
+}
+
+.auth-tab:hover {
+  border-color: #b6ff46;
+}
