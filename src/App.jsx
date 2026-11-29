@@ -5,17 +5,17 @@ function App() {
   return (
     <div className="app">
       <header className="header">
-        <div className="logo">
+        <a href="#accueil" className="logo">
           PACK<span>CLUB</span>
-        </div>
+        </a>
 
         <nav>
           <a href="#accueil">Accueil</a>
-          <a href="#packs">Packs</a>
-          <a href="#collection">Collection</a>
+          <a href="#packs">Les packs</a>
+          <a href="#collection">Ma collection</a>
         </nav>
 
-        <button className="login-button">
+        <button className="login-button" disabled>
           Connexion
         </button>
       </header>
@@ -24,18 +24,21 @@ function App() {
         <section className="hero" id="accueil">
           <div className="hero-content">
             <span className="subtitle">
-              ⚽ THE FOOTBALL CARD EXPERIENCE
+              LE JEU DE COLLECTION ENTRE POTES
             </span>
 
             <h1>
-              COLLECTIONNE.
+              TES POTES.
               <br />
-              <span>OUVRE. DOMINE.</span>
+              <span>TES CARTES.</span>
+              <br />
+              TON PACK.
             </h1>
 
             <p>
-              Découvre les plus grandes stars du football.
-              Ouvre tes packs et construis ta collection.
+              Collectionne les personnes de ton groupe,
+              découvre les différentes raretés et
+              complète ta collection.
             </p>
 
             <a href="#packs" className="main-button">
@@ -46,10 +49,10 @@ function App() {
           <div className="hero-card">
             <div className="card-glow"></div>
             <div className="card-content">
-              <span className="card-rarity">ICONIQUE</span>
-              <div className="card-player">⚽</div>
-              <h2>YOUR NEXT LEGEND</h2>
-              <p>PACK CLUB · SPECIAL EDITION</p>
+              <span className="card-rarity">LÉGENDAIRE</span>
+              <div className="card-player">?</div>
+              <h2>TA PROCHAINE CARTE</h2>
+              <p>PACK CLUB · COLLECTION</p>
             </div>
           </div>
         </section>
@@ -57,27 +60,28 @@ function App() {
         <section className="packs-section" id="packs">
           <div className="section-heading">
             <div>
-              <span className="subtitle">À TOI DE JOUER</span>
+              <span className="subtitle">DÉCOUVRE TON PROCHAIN PACK</span>
               <h2>LES PACKS</h2>
             </div>
             <span className="pack-count">
-              01 PACK DISPONIBLE
+              COLLECTION PRIVÉE
             </span>
           </div>
 
           <div className="pack-box">
-            <div className="pack-visual">🏆</div>
+            <div className="pack-visual">🎴</div>
 
             <div className="pack-info">
               <span className="subtitle">
-                PACK DE DÉCOUVERTE
+                PACK CLUB ORIGINAL
               </span>
 
-              <h3>STARTER PACK</h3>
+              <h3>LE PACK CLASSIQUE</h3>
 
               <p>
-                5 cartes de football à découvrir.
-                Peut-être une légende t'attend-elle ?
+                Découvre les cartes de ton groupe.
+                Chaque carte possède son nom,
+                son image et sa rareté.
               </p>
 
               <button className="main-button" disabled>
@@ -95,13 +99,15 @@ function App() {
           <h2>MA COLLECTION</h2>
 
           <p>
-            Tes futures cartes seront réunies ici.
+            Retrouve ici toutes les cartes que tu as obtenues.
           </p>
 
           <div className="collection-empty">
             <span>🃏</span>
-            <h3>TA COLLECTION T'ATTEND</h3>
-            <p>Ouvre ton premier pack pour commencer.</p>
+            <h3>TA COLLECTION EST VIDE</h3>
+            <p>
+              Tes premières cartes apparaîtront ici.
+            </p>
           </div>
         </section>
       </main>
@@ -111,9 +117,7 @@ function App() {
           PACK<span>CLUB</span>
         </div>
 
-        <p>
-          © 2026 PACK CLUB — FOOTBALL CARD EXPERIENCE
-        </p>
+        <p>© 2026 PACK CLUB · COLLECT YOUR CREW</p>
       </footer>
     </div>
   );
