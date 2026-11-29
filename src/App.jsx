@@ -2,23 +2,46 @@
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 
+const ADMIN_ID = "bae2a36d-22e2-47b8-9839-f0a84ae9a576";
+const BUCKET = "card-images";
+
 function App() {
   const [cards, setCards] = useState([]);
+  const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [name, setName] = useState("");
+  const [rarity, setRarity] = useState("Rare");
+  const [file, setFile] = useState(null);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const isAdmin = user?.id === ADMIN_ID;
+
+  useEffect(() => {
+    supabase.auth.getSession().then(({ data }) => {
+      setUser(data.session?.user ?? null);
+    });
+
+    const { data: listener } =
+      supabase.auth.onAuthStateChange((_event, session) => {
+        setUser(session?.user ?? null);
+      });
+
+    return () => listener.subscription.unsubscribe();
+  }, []);
 
   async function fetchCards() {
     setLoading(true);
-    setError("");
 
     const { data, error } = await supabase
       .from("cards")
-      .select("id, name, rarity, image_url, storage_path, created_at")
+      .select("*")
       .order("created_at", { ascending: false });
 
     if (error) {
-      console.error("Erreur Supabase :", error);
-      setError(error.message);
+      setMessage(error.message);
     } else {
       setCards(data || []);
     }
@@ -30,6 +53,120 @@ function App() {
     fetchCards();
   }, []);
 
+  async function login(e) {
+    e.preventDefault();
+    setMessage("");
+
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+
+    if (error) setMessage(error.message);
+  }
+
+  async function logout() {
+    await supabase.auth.signOut();
+    setMessage("Déconnexion effectuée.");
+  }
+
+  async function addCard(e) {
+    e.preventDefault();
+
+    if (!isAdmin) {
+      setMessage("Accès administrateur refusé.");
+      return;
+    }
+
+    if (!name.trim() || !file) {
+      setMessage("Ajoute un nom et une image.");
+      return;
+    }
+
+    if (!file.type.startsWith("image/")) {
+      setMessage("Choisis un fichier image.");
+      return;
+    }
+
+    if (file.size > 5 * 1024 * 1024) {
+      setMessage("Image trop volumineuse (5 Mo maximum).");
+      return;
+    }
+
+    setSaving(true);
+    setMessage("");
+
+    const extension = file.name.split(".").pop().toLowerCase();
+    const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from(BUCKET)
+      .upload(path, file);
+
+    if (uploadError) {
+      setMessage(uploadError.message);
+      setSaving(false);
+      return;
+    }
+
+    const { data: imageData } = supabase.storage
+      .from(BUCKET)
+      .getPublicUrl(path);
+
+    const { error: insertError } = await supabase
+      .from("cards")
+      .insert({
+        name: name.trim(),
+        rarity,
+        image_url: imageData.publicUrl,
+        storage_path: path,
+      });
+
+    if (insertError) {
+      await supabase.storage.from(BUCKET).remove([path]);
+      setMessage(insertError.message);
+    } else {
+      setMessage("Carte ajoutée avec succès !");
+      setName("");
+      setRarity("Rare");
+      setFile(null);
+
+      const input = document.getElementById("card-image");
+      if (input) input.value = "";
+
+      await fetchCards();
+    }
+
+    setSaving(false);
+  }
+
+  async function deleteCard(card) {
+    if (!isAdmin) return;
+
+    if (!window.confirm(`Supprimer la carte ${card.name} ?`)) {
+      return;
+    }
+
+    const { error } = await supabase
+      .from("cards")
+      .delete()
+      .eq("id", card.id);
+
+    if (error) {
+      setMessage(error.message);
+      return;
+    }
+
+    if (card.storage_path) {
+      await supabase.storage
+        .from(BUCKET)
+        .remove([card.storage_path]);
+    }
+
+    setMessage("Carte supprimée !");
+    await fetchCards();
+  }
+
   return (
     <div className="app">
       <header className="header">
@@ -40,12 +177,19 @@ function App() {
         <nav>
           <a href="#accueil">Accueil</a>
           <a href="#packs">Les packs</a>
-          <a href="#collection">Ma collection</a>
+          <a href="#collection">Collection</a>
+          <a href="#admin">ADMIN</a>
         </nav>
 
-        <button className="login-button" disabled>
-          Connexion
-        </button>
+        {isAdmin ? (
+          <button className="login-button" onClick={logout}>
+            Déconnexion
+          </button>
+        ) : (
+          <a href="#admin" className="login-button">
+            Connexion
+          </a>
+        )}
       </header>
 
       <main>
@@ -93,28 +237,19 @@ function App() {
               </span>
               <h2>LES PACKS</h2>
             </div>
-
-            <span className="pack-count">
-              COLLECTION PRIVÉE
-            </span>
+            <span className="pack-count">COLLECTION PRIVÉE</span>
           </div>
 
           <div className="pack-box">
             <div className="pack-visual">🎴</div>
-
             <div className="pack-info">
-              <span className="subtitle">
-                PACK CLUB ORIGINAL
-              </span>
-
+              <span className="subtitle">PACK CLUB ORIGINAL</span>
               <h3>LE PACK CLASSIQUE</h3>
-
               <p>
                 Découvre les cartes de ton groupe.
                 Chaque carte possède son nom,
                 son image et sa rareté.
               </p>
-
               <button className="main-button" disabled>
                 BIENTÔT DISPONIBLE
               </button>
@@ -123,81 +258,130 @@ function App() {
         </section>
 
         <section className="collection-section" id="collection">
-          <span className="subtitle">
-            TON ESPACE PERSONNEL
-          </span>
+          <span className="subtitle">TA COLLECTION</span>
+          <h2>LES CARTES DU CLUB</h2>
 
-          <h2>MA COLLECTION</h2>
+          {loading && <p>Chargement...</p>}
 
-          <p>
-            Retrouve ici toutes les cartes disponibles.
-          </p>
+          {!loading && (
+            <div className="cards-grid">
+              {cards.map((card) => (
+                <div className="collection-card" key={card.id}>
+                  {card.image_url ? (
+                    <img src={card.image_url} alt={card.name} />
+                  ) : (
+                    <div className="card-player">🃏</div>
+                  )}
 
-          <button
-            className="main-button"
-            onClick={fetchCards}
-            disabled={loading}
-          >
-            {loading ? "CHARGEMENT..." : "ACTUALISER LES CARTES ↻"}
-          </button>
+                  <span className="card-rarity">
+                    {card.rarity}
+                  </span>
 
-          {loading && (
-            <p>Chargement des cartes...</p>
-          )}
-
-          {error && (
-            <div className="collection-empty">
-              <h3>ERREUR DE CHARGEMENT</h3>
-              <p>{error}</p>
+                  <h3>{card.name}</h3>
+                </div>
+              ))}
             </div>
           )}
 
-          {!loading && !error && cards.length === 0 && (
-            <div className="collection-empty">
-              <span>🃏</span>
-              <h3>TA COLLECTION EST VIDE</h3>
-              <p>
-                Tes premières cartes apparaîtront ici.
-              </p>
-            </div>
+          {!loading && cards.length === 0 && (
+            <p>Aucune carte disponible.</p>
           )}
+        </section>
 
-          {!loading && !error && cards.length > 0 && (
-            <>
-              <div className="section-heading">
-                <h3>TES CARTES</h3>
-                <span className="pack-count">
-                  {cards.length} CARTE(S)
-                </span>
-              </div>
+        <section className="collection-section" id="admin">
+          <span className="subtitle">ESPACE PRIVÉ</span>
+          <h2>ADMINISTRATION</h2>
 
-              <div className="cards-grid">
-                {cards.map((card) => (
-                  <div
-                    className="collection-card"
-                    key={card.id}
+          {!isAdmin ? (
+            <form onSubmit={login} className="admin-panel">
+              <h3>CONNEXION ADMIN</h3>
+
+              <input
+                type="email"
+                placeholder="Adresse e-mail"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+
+              <input
+                type="password"
+                placeholder="Mot de passe"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+
+              <button className="main-button" type="submit">
+                SE CONNECTER
+              </button>
+            </form>
+          ) : (
+            <div className="admin-panel">
+              <h3>BIENVENUE ADMIN 👑</h3>
+
+              <form onSubmit={addCard}>
+                <label>Nom de la carte</label>
+                <input
+                  type="text"
+                  placeholder="Ex : Nolann"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+
+                <label>Rareté</label>
+                <select
+                  value={rarity}
+                  onChange={(e) => setRarity(e.target.value)}
+                >
+                  <option value="Commun">Commun</option>
+                  <option value="Rare">Rare</option>
+                  <option value="Épique">Épique</option>
+                  <option value="Légendaire">Légendaire</option>
+                  <option value="Mythique">Mythique</option>
+                </select>
+
+                <label>Image de la carte</label>
+                <input
+                  id="card-image"
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  required
+                />
+
+                {file && <p>Image choisie : {file.name}</p>}
+
+                <button
+                  className="main-button"
+                  type="submit"
+                  disabled={saving}
+                >
+                  {saving ? "ENREGISTREMENT..." : "AJOUTER LA CARTE +"}
+                </button>
+              </form>
+
+              <h3>GÉRER LES CARTES ({cards.length})</h3>
+
+              {cards.map((card) => (
+                <div className="admin-card" key={card.id}>
+                  <span>
+                    {card.name} — {card.rarity}
+                  </span>
+
+                  <button
+                    type="button"
+                    onClick={() => deleteCard(card)}
                   >
-                    {card.image_url ? (
-                      <img
-                        src={card.image_url}
-                        alt={card.name}
-                      />
-                    ) : (
-                      <div className="card-player">
-                        🃏
-                      </div>
-                    )}
-
-                    <span className="card-rarity">
-                      {card.rarity || "Sans rareté"}
-                    </span>
-
-                    <h3>{card.name}</h3>
-                  </div>
-                ))}
-              </div>
-            </>
+                    SUPPRIMER
+                  </button>
+                </div>
+              ))}
+            </div>
           )}
+
+          {message && <p>{message}</p>}
         </section>
       </main>
 
@@ -205,7 +389,6 @@ function App() {
         <div className="logo">
           PACK<span>CLUB</span>
         </div>
-
         <p>© 2026 PACK CLUB · COLLECT YOUR CREW</p>
       </footer>
     </div>
