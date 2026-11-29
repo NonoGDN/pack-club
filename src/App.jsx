@@ -1,132 +1,154 @@
-
 import React, { useEffect, useState } from "react";
-import "./App.css";
 import { supabase } from "./supabase";
+import "./App.css";
 
 const ADMIN_ID = "bae2a36d-22e2-47b8-9839-f0a84ae9a576";
 const BUCKET = "card-images";
 
-const CARD_WIDTH = 800;
-const CARD_HEIGHT = 1000;
-
-async function resizeImage(file) {
+function resizeImage(file) {
   return new Promise((resolve, reject) => {
     const image = new Image();
-    const url = URL.createObjectURL(file);
+    const reader = new FileReader();
+
+    reader.onload = (event) => {
+      image.src = event.target.result;
+    };
+
+    reader.onerror = reject;
 
     image.onload = () => {
       const canvas = document.createElement("canvas");
-      canvas.width = CARD_WIDTH;
-      canvas.height = CARD_HEIGHT;
+      canvas.width = 800;
+      canvas.height = 1000;
 
       const ctx = canvas.getContext("2d");
-      const ratio = CARD_WIDTH / CARD_HEIGHT;
-      const imageRatio = image.width / image.height;
+      const ratio = Math.max(800 / image.width, 1000 / image.height);
+      const width = image.width * ratio;
+      const height = image.height * ratio;
 
-      let sw, sh, sx, sy;
+      ctx.drawImage(
+        image,
+        (800 - width) / 2,
+        (1000 - height) / 2,
+        width,
+        height
+      );
 
-      if (imageRatio > ratio) {
-        sh = image.height;
-        sw = image.height * ratio;
-        sx = (image.width - sw) / 2;
-        sy = 0;
-      } else {
-        sw = image.width;
-        sh = image.width / ratio;
-        sx = 0;
-        sy = (image.height - sh) / 2;
-      }
-
-      ctx.drawImage(image, sx, sy, sw, sh, 0, 0, CARD_WIDTH, CARD_HEIGHT);
-
-      canvas.toBlob((blob) => {
-        URL.revokeObjectURL(url);
-        if (!blob) {
-          reject(new Error("Impossible de redimensionner l'image."));
-          return;
-        }
-        resolve(blob);
-      }, "image/jpeg", 0.88);
+      canvas.toBlob(
+        (blob) => {
+          if (blob) resolve(blob);
+          else reject(new Error("Impossible de convertir l'image."));
+        },
+        "image/jpeg",
+        0.88
+      );
     };
 
-    image.onerror = () => {
-      URL.revokeObjectURL(url);
-      reject(new Error("Impossible de lire cette image."));
-    };
-
-    image.src = url;
+    image.onerror = reject;
+    reader.readAsDataURL(file);
   });
 }
 
-function App() {
+function Card({ card, small = false }) {
+  if (!card) return null;
+
+  return (
+    <article className={`player-card rarity-${(card.rarity || "commun").toLowerCase()} ${small ? "small-card" : ""}`}>
+      <div className="card-rarity">{card.rarity}</div>
+
+      <div className="card-image">
+        {card.image_url ? (
+          <img src={card.image_url} alt={card.name} />
+        ) : (
+          <div className="no-image">PACK CLUB</div>
+        )}
+      </div>
+
+      <div className="card-name">{card.name}</div>
+    </article>
+  );
+}
+
+export default function App() {
+  const [user, setUser] = useState(null);
   const [cards, setCards] = useState([]);
   const [myCards, setMyCards] = useState([]);
-  const [user, setUser] = useState(null);
+
   const [loading, setLoading] = useState(true);
   const [collectionLoading, setCollectionLoading] = useState(false);
 
+  const [authMode, setAuthMode] = useState("login");
+  const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [username, setUsername] = useState("");
-  const [authMode, setAuthMode] = useState("login");
 
-  const [name, setName] = useState("");
-  const [rarity, setRarity] = useState("Rare");
-  const [file, setFile] = useState(null);
-  const [preview, setPreview] = useState("");
-
-  const [saving, setSaving] = useState(false);
-  const [opening, setOpening] = useState(false);
-  const [revealed, setRevealed] = useState(false);
-  const [packCards, setPackCards] = useState([]);
   const [message, setMessage] = useState("");
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const [cardName, setCardName] = useState("");
+  const [cardRarity, setCardRarity] = useState("Commun");
+  const [cardImage, setCardImage] = useState(null);
+  const [addingCard, setAddingCard] = useState(false);
+
+  const [packCards, setPackCards] = useState([]);
+  const [isOpening, setIsOpening] = useState(false);
+  const [showReveal, setShowReveal] = useState(false);
 
   const isAdmin = user?.id === ADMIN_ID;
-  const displayName = user?.user_metadata?.display_name || user?.email;
 
-  // AUTHENTIFICATION
   useEffect(() => {
-    supabase.auth.getSession().then(({ data }) => {
-      setUser(data.session?.user ?? null);
+    let mounted = true;
+
+    async function getInitialSession() {
+      const { data } = await supabase.auth.getSession();
+
+      if (mounted) {
+        setUser(data.session?.user ?? null);
+        setLoading(false);
+      }
+    }
+
+    getInitialSession();
+
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, session) => {
+      setUser(session?.user ?? null);
     });
 
-    const { data: listener } = supabase.auth.onAuthStateChange(
-      (_event, session) => {
-        setUser(session?.user ?? null);
-      }
-    );
-
-    return () => listener.subscription.unsubscribe();
+    return () => {
+      mounted = false;
+      subscription.unsubscribe();
+    };
   }, []);
 
-  // CARTES DISPONIBLES
-  async function fetchCards() {
-    setLoading(true);
+  useEffect(() => {
+    fetchCards();
+  }, []);
 
+  useEffect(() => {
+    if (user) {
+      fetchMyCollection();
+    } else {
+      setMyCards([]);
+    }
+  }, [user]);
+
+  async function fetchCards() {
     const { data, error } = await supabase
       .from("cards")
       .select("*")
       .order("created_at", { ascending: false });
 
     if (error) {
-      setMessage(error.message);
+      setErrorMessage("Erreur de chargement des cartes : " + error.message);
     } else {
       setCards(data || []);
     }
-
-    setLoading(false);
   }
 
-  useEffect(() => {
-    fetchCards();
-  }, []);
-
-  // COLLECTION PERSONNELLE
   async function fetchMyCollection() {
-    if (!user) {
-      setMyCards([]);
-      return;
-    }
+    if (!user) return;
 
     setCollectionLoading(true);
 
@@ -147,192 +169,192 @@ function App() {
       .order("obtained_at", { ascending: false });
 
     if (error) {
-      setMessage(error.message);
+      setErrorMessage("Erreur de collection : " + error.message);
     } else {
-      setMyCards(
-        (data || [])
-          .filter((item) => item.cards)
-          .map((item) => ({
-            ...item.cards,
-            obtained_at: item.obtained_at,
-            collection_id: item.id,
-          }))
-      );
+      const collection = (data || [])
+        .filter((item) => item.cards)
+        .map((item) => ({
+          ...item.cards,
+          collection_id: item.id,
+          obtained_at: item.obtained_at,
+        }));
+
+      setMyCards(collection);
     }
 
     setCollectionLoading(false);
   }
 
-  useEffect(() => {
-    fetchMyCollection();
-  }, [user]);
-
-  // APERÇU IMAGE
-  useEffect(() => {
-    if (!file) {
-      setPreview("");
-      return;
-    }
-
-    const url = URL.createObjectURL(file);
-    setPreview(url);
-
-    return () => URL.revokeObjectURL(url);
-  }, [file]);
-
-  // CONNEXION
-  async function login(e) {
-    e.preventDefault();
+  async function handleAuth(event) {
+    event.preventDefault();
     setMessage("");
+    setErrorMessage("");
 
-    const { error } = await supabase.auth.signInWithPassword({
-      email,
-      password,
-    });
-
-    if (error) {
-      setMessage(error.message);
-    } else {
-      setMessage("Connexion réussie !");
-      setPassword("");
-    }
-  }
-
-  // INSCRIPTION
-  async function signup(e) {
-    e.preventDefault();
-    setMessage("");
-
-    if (username.trim().length < 3) {
-      setMessage("Ton pseudo doit contenir au moins 3 caractères.");
+    if (!email.trim() || !password) {
+      setErrorMessage("Remplis tous les champs.");
       return;
     }
 
-    if (password.length < 6) {
-      setMessage("Ton mot de passe doit contenir au moins 6 caractères.");
-      return;
-    }
+    if (authMode === "signup") {
+      if (username.trim().length < 3) {
+        setErrorMessage("Ton pseudo doit contenir au moins 3 caractères.");
+        return;
+      }
 
-    const { data, error } = await supabase.auth.signUp({
-      email,
-      password,
-      options: {
-        data: {
-          display_name: username.trim(),
+      if (password.length < 6) {
+        setErrorMessage("Ton mot de passe doit contenir au moins 6 caractères.");
+        return;
+      }
+
+      const { data, error } = await supabase.auth.signUp({
+        email: email.trim(),
+        password,
+        options: {
+          data: {
+            display_name: username.trim(),
+          },
         },
-      },
-    });
+      });
 
-    if (error) {
-      setMessage(error.message);
-      return;
-    }
-
-    setPassword("");
-
-    if (data.session) {
-      setMessage("Bienvenue sur PACK CLUB !");
+      if (error) {
+        setErrorMessage(error.message);
+      } else if (data.session) {
+        setMessage("Compte créé avec succès !");
+        setUsername("");
+        setEmail("");
+        setPassword("");
+      } else {
+        setMessage("Compte créé ! Vérifie tes e-mails pour confirmer ton inscription.");
+      }
     } else {
-      setMessage("Compte créé ! Vérifie tes e-mails pour confirmer ton inscription.");
+      const { error } = await supabase.auth.signInWithPassword({
+        email: email.trim(),
+        password,
+      });
+
+      if (error) {
+        setErrorMessage(error.message);
+      } else {
+        setMessage("Connexion réussie !");
+        setPassword("");
+      }
     }
   }
 
-  // DECONNEXION
   async function logout() {
     const { error } = await supabase.auth.signOut();
 
     if (error) {
-      setMessage(error.message);
-      return;
+      setErrorMessage(error.message);
+    } else {
+      setMessage("Tu es déconnecté.");
+      setPackCards([]);
+      setShowReveal(false);
     }
-
-    setMyCards([]);
-    setPackCards([]);
-    setRevealed(false);
-    setMessage("Déconnexion effectuée.");
   }
 
-  // AJOUTER UNE CARTE (ADMIN)
-  async function addCard(e) {
-    e.preventDefault();
-
-    if (!isAdmin) {
-      setMessage("Accès administrateur refusé.");
+  async function openPack() {
+    if (!user) {
+      setErrorMessage("Connecte-toi pour ouvrir un pack !");
+      document.getElementById("compte")?.scrollIntoView({ behavior: "smooth" });
       return;
     }
 
-    if (!name.trim() || !file) {
-      setMessage("Ajoute un nom et une image.");
-      return;
-    }
+    if (isOpening) return;
 
-    if (!file.type.startsWith("image/")) {
-      setMessage("Choisis un fichier image.");
-      return;
-    }
-
-    if (file.size > 5 * 1024 * 1024) {
-      setMessage("Image trop volumineuse (5 Mo maximum).");
-      return;
-    }
-
-    setSaving(true);
+    setErrorMessage("");
     setMessage("");
 
-    let path = null;
+    setIsOpening(true);
+    setShowReveal(false);
+    setPackCards([]);
+
+    const { data, error } = await supabase.rpc("open_pack");
+
+    if (error) {
+      setIsOpening(false);
+      setErrorMessage("Impossible d'ouvrir le pack : " + error.message);
+      return;
+    }
+
+    if (!data || data.length === 0) {
+      setIsOpening(false);
+      setErrorMessage("Aucune carte n'a été obtenue. Vérifie ton catalogue.");
+      return;
+    }
+
+    setPackCards(data);
+
+    setTimeout(async () => {
+      setIsOpening(false);
+      setShowReveal(true);
+      await fetchMyCollection();
+    }, 1600);
+  }
+
+  async function addCard(event) {
+    event.preventDefault();
+    setErrorMessage("");
+    setMessage("");
+
+    if (!cardName.trim() || !cardImage) {
+      setErrorMessage("Ajoute un nom et une image à ta carte.");
+      return;
+    }
+
+    setAddingCard(true);
 
     try {
-      const resizedImage = await resizeImage(file);
-      path = `${user.id}/${crypto.randomUUID()}.jpg`;
+      const resizedImage = await resizeImage(cardImage);
+      const filePath = `${crypto.randomUUID()}.jpg`;
 
       const { error: uploadError } = await supabase.storage
         .from(BUCKET)
-        .upload(path, resizedImage, {
+        .upload(filePath, resizedImage, {
           contentType: "image/jpeg",
-          cacheControl: "3600",
+          upsert: false,
         });
 
       if (uploadError) throw uploadError;
 
-      const { data: imageData } = supabase.storage
+      const { data: publicData } = supabase.storage
         .from(BUCKET)
-        .getPublicUrl(path);
+        .getPublicUrl(filePath);
 
-      const { error: insertError } = await supabase
-        .from("cards")
-        .insert({
-          name: name.trim(),
-          rarity,
-          image_url: imageData.publicUrl,
-          storage_path: path,
-        });
+      const { error: insertError } = await supabase.from("cards").insert({
+        name: cardName.trim(),
+        rarity: cardRarity,
+        image_url: publicData.publicUrl,
+        storage_path: filePath,
+      });
 
-      if (insertError) throw insertError;
+      if (insertError) {
+        await supabase.storage.from(BUCKET).remove([filePath]);
+        throw insertError;
+      }
 
-      setMessage("Carte ajoutée avec succès !");
-      setName("");
-      setRarity("Rare");
-      setFile(null);
+      setCardName("");
+      setCardRarity("Commun");
+      setCardImage(null);
 
-      const input = document.getElementById("card-image");
-      if (input) input.value = "";
+      const fileInput = document.getElementById("card-file");
+      if (fileInput) fileInput.value = "";
 
+      setMessage("Carte ajoutée au catalogue !");
       await fetchCards();
     } catch (error) {
-      if (path) {
-        await supabase.storage.from(BUCKET).remove([path]);
-      }
-      setMessage(error.message || "Une erreur est survenue.");
+      setErrorMessage("Erreur : " + error.message);
     }
 
-    setSaving(false);
+    setAddingCard(false);
   }
 
-  // SUPPRIMER UNE CARTE (ADMIN)
   async function deleteCard(card) {
-    if (!isAdmin) return;
+    const confirmed = window.confirm(`Supprimer la carte "${card.name}" ?`);
+    if (!confirmed) return;
 
-    if (!window.confirm(`Supprimer la carte ${card.name} ?`)) return;
+    setErrorMessage("");
+    setMessage("");
 
     const { error } = await supabase
       .from("cards")
@@ -340,7 +362,7 @@ function App() {
       .eq("id", card.id);
 
     if (error) {
-      setMessage(error.message);
+      setErrorMessage("Erreur de suppression : " + error.message);
       return;
     }
 
@@ -348,444 +370,370 @@ function App() {
       await supabase.storage.from(BUCKET).remove([card.storage_path]);
     }
 
-    setMessage("Carte supprimée !");
+    setMessage("Carte supprimée.");
     await fetchCards();
   }
 
-  // OUVERTURE DU PACK
-  async function openPack() {
-    if (!user) {
-      setMessage("Connecte-toi pour ouvrir un pack !");
-      return;
-    }
+  const displayName =
+    user?.user_metadata?.display_name ||
+    user?.email?.split("@")[0] ||
+    "Joueur";
 
-    if (opening || packCards.length > 0) return;
-
-    if (cards.length < 3) {
-      setMessage("Il faut au moins 3 cartes disponibles !");
-      return;
-    }
-
-    setOpening(true);
-    setRevealed(false);
-    setPackCards([]);
-    setMessage("");
-
-    const { data, error } = await supabase.rpc("open_pack");
-
-    if (error) {
-      setMessage(error.message);
-      setOpening(false);
-      return;
-    }
-
-    if (!data || data.length !== 3) {
-      setMessage("Le pack n'a pas pu générer 3 cartes.");
-      setOpening(false);
-      return;
-    }
-
-    setPackCards(data);
-
-    // Mise à jour de la collection du joueur
-    await fetchMyCollection();
-
-    setTimeout(() => {
-      setOpening(false);
-      setRevealed(true);
-      setMessage("PACK OUVERT AVEC SUCCÈS !");
-    }, 1800);
-  }
-
-  function closePack() {
-    setPackCards([]);
-    setRevealed(false);
-  }
-
-  function getRarityClass(value = "Rare") {
-    return value
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .toLowerCase();
-  }
-
-  function renderCard(card, index = 0, reveal = false) {
+  if (loading) {
     return (
-      <article
-        className={`collection-card rarity-${getRarityClass(card.rarity)} ${
-          reveal ? "pack-reveal" : ""
-        }`}
-        key={card.collection_id || `${card.id}-${index}`}
-        style={reveal ? { animationDelay: `${index * 0.8}s` } : {}}
-      >
-        <div className="card-image">
-          {card.image_url ? (
-            <img src={card.image_url} alt={card.name} />
-          ) : (
-            <div className="card-placeholder">🃏</div>
-          )}
-
-          <div className="card-shine"></div>
-
-          <div className="card-top">
-            <span className="card-rarity">{card.rarity}</span>
-            <span className="card-star">✦</span>
-          </div>
-
-          <div className="card-bottom">
-            <span className="card-edition">PACK CLUB ORIGINAL</span>
-            <h3>{card.name}</h3>
-            <div className="card-bottom-line"></div>
-          </div>
-        </div>
-      </article>
+      <main className="loading-screen">
+        <div className="loading-logo">PACK<span>CLUB</span></div>
+        <p>Chargement...</p>
+      </main>
     );
   }
 
   return (
     <div className="app">
-      {/* HEADER */}
-      <header className="header">
-        <a href="#accueil" className="logo">
+      <header className="topbar">
+        <a className="logo" href="#accueil">
           PACK<span>CLUB</span>
         </a>
 
         <nav>
           <a href="#accueil">Accueil</a>
-          <a href="#packs">Les packs</a>
-          <a href="#collection">Ma collection</a>
-          <a href="#admin">Mon compte</a>
+          <a href="#packs">Packs</a>
+          <a href="#collection">Collection</a>
+          {isAdmin && <a href="#administration">Admin</a>}
         </nav>
 
         {user ? (
-          <button className="login-button" onClick={logout}>
+          <button className="header-button" onClick={logout}>
             Déconnexion
           </button>
         ) : (
-          <a href="#admin" className="login-button">
+          <a className="header-button" href="#compte">
             Connexion
           </a>
         )}
       </header>
 
       <main>
-        {/* ACCUEIL */}
         <section className="hero" id="accueil">
           <div className="hero-content">
-            <span className="subtitle">LE JEU DE COLLECTION ENTRE POTES</span>
-
+            <div className="eyebrow">TON UNIVERS. TES CARTES.</div>
             <h1>
-              TES POTES.
+              BIENVENUE SUR
               <br />
-              <span>TES CARTES.</span>
-              <br />
-              TON PACK.
+              <span>PACK CLUB.</span>
             </h1>
-
             <p>
-              Collectionne les personnes de ton groupe,
-              découvre les différentes raretés et
-              complète ta collection.
+              Ouvre tes packs, découvre de nouvelles cartes et construis
+              ta collection.
             </p>
-
-            <a href="#packs" className="main-button">
-              DÉCOUVRIR LES PACKS →
+            <a className="primary-button" href="#packs">
+              DÉCOUVRIR LES PACKS
             </a>
           </div>
 
-          <div className="hero-card">
-            <div className="hero-card-inner">
-              <span className="card-rarity">LÉGENDAIRE</span>
-              <div className="hero-question">?</div>
-              <h2>TA PROCHAINE CARTE</h2>
-              <p>PACK CLUB · COLLECTION</p>
+          <div className="hero-decoration">
+            <div className="hero-card hero-card-back">PC</div>
+            <div className="hero-card hero-card-front">
+              <span>PACK</span>
+              <strong>CLUB</strong>
+              <small>COLLECTOR EDITION</small>
             </div>
           </div>
         </section>
 
-        {/* PACKS */}
-        <section className="packs-section" id="packs">
+        {(message || errorMessage) && (
+          <div className={`notice ${errorMessage ? "notice-error" : ""}`}>
+            {errorMessage || message}
+            <button
+              onClick={() => {
+                setMessage("");
+                setErrorMessage("");
+              }}
+            >
+              ×
+            </button>
+          </div>
+        )}
+
+        <section className="packs-section section" id="packs">
           <div className="section-heading">
-            <div>
-              <span className="subtitle">DÉCOUVRE TON PROCHAIN PACK</span>
-              <h2>LES PACKS</h2>
-            </div>
-            <span className="pack-count">COLLECTION PRIVÉE</span>
+            <div className="eyebrow">TENTE TA CHANCE</div>
+            <h2>OUVRE UN PACK</h2>
+            <p>Chaque pack contient 3 cartes à découvrir.</p>
           </div>
 
-          <div className="pack-box">
-            <div className={`pack-visual ${opening ? "pack-shaking" : ""}`}>
-              <div className="pack-light"></div>
-              <div className="pack-cover">
-                <span>PACK</span>
-                <strong>CLUB</strong>
-                <small>ORIGINAL · 3 CARTES</small>
-                <div className="pack-symbol">✦</div>
-              </div>
-            </div>
-
-            <div className="pack-info">
-              <span className="subtitle">PACK CLUB ORIGINAL</span>
-              <h3>LE PACK CLASSIQUE</h3>
-
-              <p>
-                Découvre les cartes de ton groupe.
-                Trois cartes aléatoires dans chaque pack.
-              </p>
-
-              <button
-                className="main-button"
-                onClick={openPack}
-                disabled={opening || packCards.length > 0 || cards.length < 3}
-              >
-                {opening
-                  ? "OUVERTURE DU PACK..."
-                  : packCards.length > 0
-                  ? "PACK OUVERT"
-                  : "OUVRIR UN PACK 🎴"}
-              </button>
-
-              {!user && <p>Connecte-toi pour ouvrir un pack.</p>}
-
-              {cards.length < 3 && (
-                <p>Il faut au moins 3 cartes disponibles.</p>
-              )}
+          <div className={`booster ${isOpening ? "booster-opening" : ""}`}>
+            <div className="booster-shine"></div>
+            <div className="booster-content">
+              <span>PACK</span>
+              <strong>CLUB</strong>
+              <small>3 CARTES À COLLECTIONNER</small>
             </div>
           </div>
 
-          {opening && (
-            <div className="opening-message">
-              <div className="opening-spinner"></div>
-              <h2>PRÉPARE-TOI...</h2>
-              <p>TON PACK EST EN TRAIN DE S'OUVRIR</p>
-            </div>
-          )}
-
-          {revealed && packCards.length === 3 && (
-            <div className="pack-overlay">
-              <div className="pack-results">
-                <span className="subtitle">PACK CLUB ORIGINAL</span>
-                <h2>PACK OUVERT !</h2>
-                <p>TES 3 NOUVELLES CARTES</p>
-
-                <div className="cards-grid pack-reveal-grid">
-                  {packCards.map((card, index) =>
-                    renderCard(card, index, true)
-                  )}
-                </div>
-
-                <button className="main-button" onClick={closePack}>
-                  CONTINUER
-                </button>
-              </div>
-            </div>
-          )}
-        </section>
-
-        {/* COLLECTION PERSONNELLE */}
-        <section className="collection-section" id="collection">
-          <span className="subtitle">TA COLLECTION PERSONNELLE</span>
-          <h2>
-            {user ? `COLLECTION DE ${displayName}` : "MA COLLECTION"}
-          </h2>
+          <button
+            className="primary-button open-button"
+            onClick={openPack}
+            disabled={isOpening}
+          >
+            {isOpening ? "OUVERTURE EN COURS..." : "OUVRIR UN PACK"}
+          </button>
 
           {!user && (
-            <p>Connecte-toi pour découvrir tes cartes personnelles.</p>
+            <p className="subtle-text">
+              Tu dois être connecté pour conserver tes cartes.
+            </p>
           )}
 
-          {user && collectionLoading && <p>Chargement de ta collection...</p>}
+          {isOpening && (
+            <div className="opening-message">
+              <div className="loader"></div>
+              <p>TON PACK EST EN TRAIN DE S'OUVRIR...</p>
+            </div>
+          )}
 
-          {user && !collectionLoading && (
-            <>
-              <p className="pack-count">
-                {myCards.length} CARTE{myCards.length > 1 ? "S" : "" COLLECTÉE{myCards.length > 1 ? "S" : ""}
+          {showReveal && packCards.length > 0 && (
+            <div className="reveal-section">
+              <div className="eyebrow">NOUVELLES CARTES</div>
+              <h3>FÉLICITATIONS !</h3>
+
+              <div className="cards-grid reveal-grid">
+                {packCards.map((card, index) => (
+                  <div
+                    className="reveal-card"
+                    style={{ animationDelay: `${index * 180}ms` }}
+                    key={`${card.id}-${index}`}
+                  >
+                    <Card card={card} />
+                  </div>
+                ))}
+              </div>
+
+              <p className="subtle-text">
+                Tes cartes ont été ajoutées à ta collection.
               </p>
+            </div>
+          )}
+        </section>
 
-              {myCards.length > 0 ? (
-                <div className="cards-grid">
-                  {myCards.map((card, index) => renderCard(card, index))}
-                </div>
-              ) : (
-                <p>Ta collection est vide. Ouvre ton premier pack !</p>
-              )}
+        <section className="collection-section section" id="collection">
+          <div className="section-heading">
+            <div className="eyebrow">TES CARTES, TON HISTOIRE</div>
+            <h2>MA COLLECTION</h2>
+            <p>
+              {user
+                ? `Collection de ${displayName}`
+                : "Connecte-toi pour retrouver tes cartes."}
+            </p>
+          </div>
+
+          {!user ? (
+            <a href="#compte" className="secondary-button">
+              ME CONNECTER
+            </a>
+          ) : collectionLoading ? (
+            <p className="subtle-text">Chargement de ta collection...</p>
+          ) : myCards.length === 0 ? (
+            <div className="empty-collection">
+              <div className="empty-icon">✦</div>
+              <h3>TA COLLECTION EST VIDE</h3>
+              <p>Ouvre ton premier pack pour obtenir tes cartes.</p>
+              <a href="#packs" className="primary-button">
+                OUVRIR UN PACK
+              </a>
+            </div>
+          ) : (
+            <>
+              <div className="collection-count">
+                {myCards.length} CARTE{myCards.length > 1 ? "S" : ""} COLLECTÉE
+                {myCards.length > 1 ? "S" : ""}
+              </div>
+
+              <div className="cards-grid">
+                {myCards.map((card) => (
+                  <Card card={card} key={card.collection_id} small />
+                ))}
+              </div>
             </>
           )}
         </section>
 
-        {/* COMPTE ET ADMINISTRATION */}
-        <section className="collection-section" id="admin">
-          <span className="subtitle">ESPACE PERSONNEL</span>
-          <h2>{isAdmin ? "ADMINISTRATION" : "MON COMPTE"}</h2>
+        <section className="account-section section" id="compte">
+          <div className="section-heading">
+            <div className="eyebrow">REJOINS LE CLUB</div>
+            <h2>MON COMPTE</h2>
+          </div>
 
-          {!user ? (
-            <div className="admin-panel">
-              <h3>
-                {authMode === "login"
-                  ? "CONNEXION À PACK CLUB"
-                  : "CRÉER MON COMPTE"}
-              </h3>
-
+          {user ? (
+            <div className="account-card">
+              <div className="account-avatar">
+                {displayName.charAt(0).toUpperCase()}
+              </div>
+              <h3>BIENVENUE, {displayName.toUpperCase()}</h3>
+              <p>{user.email}</p>
+              {isAdmin && <span className="admin-label">ADMINISTRATEUR</span>}
+              <button className="secondary-button" onClick={logout}>
+                SE DÉCONNECTER
+              </button>
+            </div>
+          ) : (
+            <div className="auth-card">
               <div className="auth-tabs">
                 <button
-                  type="button"
                   className={authMode === "login" ? "auth-tab active" : "auth-tab"}
                   onClick={() => {
                     setAuthMode("login");
+                    setErrorMessage("");
                     setMessage("");
                   }}
                 >
-                  SE CONNECTER
+                  CONNEXION
                 </button>
 
                 <button
-                  type="button"
                   className={authMode === "signup" ? "auth-tab active" : "auth-tab"}
                   onClick={() => {
                     setAuthMode("signup");
+                    setErrorMessage("");
                     setMessage("");
                   }}
                 >
-                  S'INSCRIRE
+                  INSCRIPTION
                 </button>
               </div>
 
-              <form onSubmit={authMode === "login" ? login : signup}>
+              <form onSubmit={handleAuth}>
                 {authMode === "signup" && (
-                  <>
-                    <label>Ton pseudo</label>
+                  <label>
+                    Pseudo
                     <input
                       type="text"
-                      placeholder="Ex : Nolann"
                       value={username}
-                      onChange={(e) => setUsername(e.target.value)}
+                      onChange={(event) => setUsername(event.target.value)}
+                      placeholder="Ton pseudo"
                       minLength={3}
-                      maxLength={24}
                       required
                     />
-                  </>
+                  </label>
                 )}
 
-                <label>Adresse e-mail</label>
-                <input
-                  type="email"
-                  placeholder="Adresse e-mail"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
+                <label>
+                  Adresse e-mail
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="exemple@email.com"
+                    required
+                  />
+                </label>
 
-                <label>Mot de passe</label>
-                <input
-                  type="password"
-                  placeholder="6 caractères minimum"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  minLength={6}
-                  required
-                />
+                <label>
+                  Mot de passe
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder="6 caractères minimum"
+                    minLength={6}
+                    required
+                  />
+                </label>
 
-                <button className="main-button" type="submit">
-                  {authMode === "login"
-                    ? "SE CONNECTER"
-                    : "CRÉER MON COMPTE"}
+                <button className="primary-button auth-submit" type="submit">
+                  {authMode === "login" ? "SE CONNECTER" : "CRÉER MON COMPTE"}
                 </button>
               </form>
-            </div>
-          ) : isAdmin ? (
-            <div className="admin-panel">
-              <h3>BIENVENUE ADMIN 👑</h3>
-              <p>Connecté avec {user.email}</p>
-
-              <form onSubmit={addCard}>
-                <label>Nom de la carte</label>
-                <input
-                  type="text"
-                  placeholder="Ex : Nolann"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  required
-                />
-
-                <label>Rareté</label>
-                <select
-                  value={rarity}
-                  onChange={(e) => setRarity(e.target.value)}
-                >
-                  <option value="Commun">Commun</option>
-                  <option value="Rare">Rare</option>
-                  <option value="Épique">Épique</option>
-                  <option value="Légendaire">Légendaire</option>
-                  <option value="Mythique">Mythique</option>
-                </select>
-
-                <label>Image de la carte (format automatique 4:5)</label>
-                <input
-                  id="card-image"
-                  type="file"
-                  accept="image/*"
-                  onChange={(e) => setFile(e.target.files?.[0] || null)}
-                  required
-                />
-
-                {preview && (
-                  <div className="image-preview-container">
-                    <p>APERÇU DE TA CARTE</p>
-                    <div className={`collection-card rarity-${getRarityClass(rarity)}`}>
-                      <div className="card-image">
-                        <img src={preview} alt="Aperçu de la carte" />
-                        <div className="card-shine"></div>
-                        <div className="card-top">
-                          <span className="card-rarity">{rarity}</span>
-                          <span className="card-star">✦</span>
-                        </div>
-                        <div className="card-bottom">
-                          <span className="card-edition">PACK CLUB ORIGINAL</span>
-                          <h3>{name || "NOM DE LA CARTE"}</h3>
-                          <div className="card-bottom-line"></div>
-                        </div>
-                      </div>
-                    </div>
-                    <span className="preview-format">800 × 1000 PX · 4:5</span>
-                  </div>
-                )}
-
-                <button className="main-button" type="submit" disabled={saving}>
-                  {saving ? "REDIMENSIONNEMENT..." : "AJOUTER LA CARTE +"}
-                </button>
-              </form>
-
-              <h3>GÉRER LES CARTES ({cards.length})</h3>
-
-              {cards.map((card) => (
-                <div className="admin-card" key={card.id}>
-                  <span>{card.name} — {card.rarity}</span>
-                  <button type="button" onClick={() => deleteCard(card)}>
-                    SUPPRIMER
-                  </button>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="admin-panel">
-              <h3>BIENVENUE {displayName} ! 👋</h3>
-              <p>Ton compte PACK CLUB est connecté.</p>
-              <p>{user.email}</p>
-              <p>Tes cartes sont sauvegardées dans ta collection personnelle.</p>
             </div>
           )}
-
-          {message && <p className="status-message">{message}</p>}
         </section>
+
+        {isAdmin && (
+          <section className="admin-section section" id="administration">
+            <div className="section-heading">
+              <div className="eyebrow">ESPACE PRIVÉ</div>
+              <h2>ADMINISTRATION</h2>
+              <p>Ajoute et gère les cartes du catalogue.</p>
+            </div>
+
+            <form className="admin-form" onSubmit={addCard}>
+              <label>
+                Nom de la carte
+                <input
+                  type="text"
+                  value={cardName}
+                  onChange={(event) => setCardName(event.target.value)}
+                  placeholder="Nom de la personne"
+                  required
+                />
+              </label>
+
+              <label>
+                Rareté
+                <select
+                  value={cardRarity}
+                  onChange={(event) => setCardRarity(event.target.value)}
+                >
+                  <option>Commun</option>
+                  <option>Rare</option>
+                  <option>Épique</option>
+                  <option>Légendaire</option>
+                  <option>Mythique</option>
+                </select>
+              </label>
+
+              <label>
+                Image de la carte
+                <input
+                  id="card-file"
+                  type="file"
+                  accept="image/*"
+                  onChange={(event) => setCardImage(event.target.files?.[0] || null)}
+                  required
+                />
+              </label>
+
+              <button
+                className="primary-button auth-submit"
+                type="submit"
+                disabled={addingCard}
+              >
+                {addingCard ? "AJOUT EN COURS..." : "AJOUTER LA CARTE"}
+              </button>
+            </form>
+
+            <div className="admin-catalogue">
+              <h3>CATALOGUE ({cards.length} CARTES)</h3>
+
+              <div className="admin-card-list">
+                {cards.map((card) => (
+                  <div className="admin-card-row" key={card.id}>
+                    <img src={card.image_url} alt={card.name} />
+                    <div>
+                      <strong>{card.name}</strong>
+                      <span>{card.rarity}</span>
+                    </div>
+                    <button
+                      className="delete-button"
+                      onClick={() => deleteCard(card)}
+                    >
+                      SUPPRIMER
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
       </main>
 
-      <footer>
-        <div className="logo">
+      <footer className="footer">
+        <a className="logo" href="#accueil">
           PACK<span>CLUB</span>
-        </div>
-        <p>© 2026 PACK CLUB · COLLECT YOUR CREW</p>
+        </a>
+        <p>COLLECTIONNE. DÉCOUVRE. RECOMMENCE.</p>
+        <small>© 2026 PACK CLUB</small>
       </footer>
     </div>
   );
 }
-
-export default App;
