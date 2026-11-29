@@ -1,9 +1,11 @@
+
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import "./App.css";
 
 const ADMIN_ID = "bae2a36d-22e2-47b8-9839-f0a84ae9a576";
 const BUCKET = "card-images";
+const COOLDOWN_MS = 2 * 60 * 1000;
 
 function resizeImage(file) {
   return new Promise((resolve, reject) => {
@@ -13,7 +15,6 @@ function resizeImage(file) {
     reader.onload = (event) => {
       image.src = event.target.result;
     };
-
     reader.onerror = reject;
 
     image.onload = () => {
@@ -49,11 +50,26 @@ function resizeImage(file) {
   });
 }
 
-function Card({ card, small = false }) {
+function rarityClass(rarity) {
+  return (rarity || "commun")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+}
+
+function formatTime(milliseconds) {
+  const totalSeconds = Math.ceil(milliseconds / 1000);
+  const minutes = Math.floor(totalSeconds / 60);
+  const seconds = totalSeconds % 60;
+
+  return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
+}
+
+function Card({ card, small = false, count = 1 }) {
   if (!card) return null;
 
   return (
-    <article className={`player-card rarity-${(card.rarity || "commun").toLowerCase()} ${small ? "small-card" : ""}`}>
+    <article className={`player-card rarity-${rarityClass(card.rarity)} ${small ? "small-card" : ""}`}>
       <div className="card-rarity">{card.rarity}</div>
 
       <div className="card-image">
@@ -65,6 +81,10 @@ function Card({ card, small = false }) {
       </div>
 
       <div className="card-name">{card.name}</div>
+
+      {count > 1 && (
+        <div className="duplicate-badge">×{count}</div>
+      )}
     </article>
   );
 }
@@ -94,7 +114,36 @@ export default function App() {
   const [isOpening, setIsOpening] = useState(false);
   const [showReveal, setShowReveal] = useState(false);
 
+  const [lastPackAt, setLastPackAt] = useState(null);
+  const [currentTime, setCurrentTime] = useState(Date.now());
+
   const isAdmin = user?.id === ADMIN_ID;
+
+  const cooldownRemaining = lastPackAt
+    ? Math.max(
+        0,
+        COOLDOWN_MS - (currentTime - new Date(lastPackAt).getTime())
+      )
+    : 0;
+
+  const canOpenPack = user && cooldownRemaining === 0 && !isOpening;
+
+  const groupedCards = Object.values(
+    myCards.reduce((groups, card) => {
+      if (!groups[card.id]) {
+        groups[card.id] = {
+          ...card,
+          count: 0,
+        };
+      }
+
+      groups[card.id].count += 1;
+      return groups;
+    }, {})
+  );
+
+  const totalCards = myCards.length;
+  const differentCards = groupedCards.length;
 
   useEffect(() => {
     let mounted = true;
@@ -131,8 +180,17 @@ export default function App() {
       fetchMyCollection();
     } else {
       setMyCards([]);
+      setLastPackAt(null);
     }
   }, [user]);
+
+  useEffect(() => {
+    const interval = setInterval(() => {
+      setCurrentTime(Date.now());
+    }, 1000);
+
+    return () => clearInterval(interval);
+  }, []);
 
   async function fetchCards() {
     const { data, error } = await supabase
@@ -148,7 +206,7 @@ export default function App() {
   }
 
   async function fetchMyCollection() {
-    if (!user) return;
+    if (!user) return [];
 
     setCollectionLoading(true);
 
@@ -170,19 +228,28 @@ export default function App() {
 
     if (error) {
       setErrorMessage("Erreur de collection : " + error.message);
-    } else {
-      const collection = (data || [])
-        .filter((item) => item.cards)
-        .map((item) => ({
-          ...item.cards,
-          collection_id: item.id,
-          obtained_at: item.obtained_at,
-        }));
+      setCollectionLoading(false);
+      return [];
+    }
 
-      setMyCards(collection);
+    const collection = (data || [])
+      .filter((item) => item.cards)
+      .map((item) => ({
+        ...item.cards,
+        collection_id: item.id,
+        obtained_at: item.obtained_at,
+      }));
+
+    setMyCards(collection);
+
+    if (collection.length > 0) {
+      setLastPackAt(collection[0].obtained_at);
+    } else {
+      setLastPackAt(null);
     }
 
     setCollectionLoading(false);
+    return collection;
   }
 
   async function handleAuth(event) {
@@ -262,9 +329,13 @@ export default function App() {
 
     if (isOpening) return;
 
+    if (cooldownRemaining > 0) {
+      setErrorMessage(`Tu dois encore attendre ${formatTime(cooldownRemaining)}.`);
+      return;
+    }
+
     setErrorMessage("");
     setMessage("");
-
     setIsOpening(true);
     setShowReveal(false);
     setPackCards([]);
@@ -272,14 +343,20 @@ export default function App() {
     const { data, error } = await supabase.rpc("open_pack");
 
     if (error) {
+      await fetchMyCollection();
       setIsOpening(false);
-      setErrorMessage("Impossible d'ouvrir le pack : " + error.message);
+
+      if (error.message.includes("COOLDOWN")) {
+        setErrorMessage("Ton prochain pack sera disponible dans quelques instants.");
+      } else {
+        setErrorMessage("Impossible d'ouvrir le pack : " + error.message);
+      }
       return;
     }
 
     if (!data || data.length === 0) {
       setIsOpening(false);
-      setErrorMessage("Aucune carte n'a été obtenue. Vérifie ton catalogue.");
+      setErrorMessage("Aucune carte obtenue. Vérifie ton catalogue.");
       return;
     }
 
@@ -474,10 +551,31 @@ export default function App() {
           <button
             className="primary-button open-button"
             onClick={openPack}
-            disabled={isOpening}
+            disabled={!canOpenPack}
           >
-            {isOpening ? "OUVERTURE EN COURS..." : "OUVRIR UN PACK"}
+            {isOpening
+              ? "OUVERTURE EN COURS..."
+              : !user
+                ? "CONNECTE-TOI POUR JOUER"
+                : cooldownRemaining > 0
+                  ? `PROCHAIN PACK DANS ${formatTime(cooldownRemaining)}`
+                  : "OUVRIR UN PACK"}
           </button>
+
+          {user && cooldownRemaining > 0 && (
+            <div className="cooldown-panel">
+              <span className="cooldown-label">PROCHAIN PACK DISPONIBLE DANS</span>
+              <strong>{formatTime(cooldownRemaining)}</strong>
+              <div className="cooldown-track">
+                <div
+                  className="cooldown-progress"
+                  style={{
+                    width: `${100 - (cooldownRemaining / COOLDOWN_MS) * 100}%`,
+                  }}
+                />
+              </div>
+            </div>
+          )}
 
           {!user && (
             <p className="subtle-text">
@@ -544,14 +642,29 @@ export default function App() {
             </div>
           ) : (
             <>
-              <div className="collection-count">
-                {myCards.length} CARTE{myCards.length > 1 ? "S" : ""} COLLECTÉE
-                {myCards.length > 1 ? "S" : ""}
+              <div className="collection-stats">
+                <div className="stat-box">
+                  <strong>{totalCards}</strong>
+                  <span>CARTES OBTENUES</span>
+                </div>
+                <div className="stat-box">
+                  <strong>{differentCards}</strong>
+                  <span>CARTES DIFFÉRENTES</span>
+                </div>
+                <div className="stat-box">
+                  <strong>{totalCards - differentCards}</strong>
+                  <span>DOUBLONS</span>
+                </div>
               </div>
 
               <div className="cards-grid">
-                {myCards.map((card) => (
-                  <Card card={card} key={card.collection_id} small />
+                {groupedCards.map((card) => (
+                  <Card
+                    card={card}
+                    key={card.id}
+                    small
+                    count={card.count}
+                  />
                 ))}
               </div>
             </>
