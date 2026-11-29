@@ -1,4 +1,6 @@
 
+import React from "react";
+
 function App() {
   return (
     <div className="app">
@@ -58,18 +60,26 @@ function App() {
               <span className="subtitle">À TOI DE JOUER</span>
               <h2>LES PACKS</h2>
             </div>
-            <span className="pack-count">01 PACK DISPONIBLE</span>
+            <span className="pack-count">
+              01 PACK DISPONIBLE
+            </span>
           </div>
 
           <div className="pack-box">
             <div className="pack-visual">🏆</div>
+
             <div className="pack-info">
-              <span className="subtitle">PACK DE DÉCOUVERTE</span>
+              <span className="subtitle">
+                PACK DE DÉCOUVERTE
+              </span>
+
               <h3>STARTER PACK</h3>
+
               <p>
                 5 cartes de football à découvrir.
                 Peut-être une légende t'attend-elle ?
               </p>
+
               <button className="main-button" disabled>
                 BIENTÔT DISPONIBLE
               </button>
@@ -78,11 +88,16 @@ function App() {
         </section>
 
         <section className="collection-section" id="collection">
-          <span className="subtitle">TON ESPACE PERSONNEL</span>
+          <span className="subtitle">
+            TON ESPACE PERSONNEL
+          </span>
+
           <h2>MA COLLECTION</h2>
+
           <p>
             Tes futures cartes seront réunies ici.
           </p>
+
           <div className="collection-empty">
             <span>🃏</span>
             <h3>TA COLLECTION T'ATTEND</h3>
@@ -95,7 +110,10 @@ function App() {
         <div className="logo">
           PACK<span>CLUB</span>
         </div>
-        <p>© 2026 PACK CLUB — FOOTBALL CARD EXPERIENCE</p>
+
+        <p>
+          © 2026 PACK CLUB — FOOTBALL CARD EXPERIENCE
+        </p>
       </footer>
     </div>
   );
