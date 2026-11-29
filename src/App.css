@@ -1,3 +1,4 @@
+
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800&display=swap');
 
 :root {
@@ -22,14 +23,11 @@ body {
   background: #080b10;
 }
 
-button,
-input,
-select {
+button, input, select {
   font: inherit;
 }
 
-button,
-a {
+button, a {
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -51,14 +49,14 @@ a {
 }
 
 .topbar {
-  height: 78px;
+  min-height: 78px;
   padding: 0 7%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 25px;
   border-bottom: 1px solid #ffffff12;
-  background: #080b10eF;
+  background: #080b10ef;
 }
 
 .logo {
@@ -107,7 +105,6 @@ a {
   align-items: center;
   justify-content: space-between;
   gap: 50px;
-  position: relative;
   background:
     linear-gradient(90deg, #080b10 0%, #080b10e8 45%, #080b1050 100%),
     radial-gradient(ellipse at 75% 50%, #304322 0%, transparent 42%);
@@ -360,7 +357,56 @@ a {
 }
 
 .open-button {
-  min-width: 220px;
+  min-width: 240px;
+}
+
+.open-button:disabled {
+  background: #555e4b;
+  color: #c0c8b8;
+  opacity: 1;
+}
+
+.cooldown-panel {
+  width: min(90%, 320px);
+  margin: 25px auto 0;
+  padding: 20px;
+  border: 1px solid #b6ff4635;
+  border-radius: 10px;
+  background: #b6ff4609;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+
+.cooldown-label {
+  color: #a4ad9a;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+}
+
+.cooldown-panel strong {
+  color: #b6ff46;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 42px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+}
+
+.cooldown-track {
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  border-radius: 10px;
+  background: #ffffff18;
+}
+
+.cooldown-progress {
+  height: 100%;
+  border-radius: 10px;
+  background: #b6ff46;
+  transition: width .8s linear;
 }
 
 .subtle-text {
@@ -511,13 +557,13 @@ a {
   box-shadow: 0 0 20px #318bff25;
 }
 
-.rarity-épique {
+.rarity-epique {
   border-color: #bd65ff;
   background: linear-gradient(145deg, #43205d, #10151c 75%);
   box-shadow: 0 0 25px #bd65ff35;
 }
 
-.rarity-légendaire {
+.rarity-legendaire {
   border-color: #ffbd45;
   background: linear-gradient(145deg, #62401b, #17130e 75%);
   box-shadow: 0 0 25px #ffbd4535;
@@ -527,6 +573,27 @@ a {
   border-color: #ff557a;
   background: linear-gradient(145deg, #63233c, #171014 75%);
   box-shadow: 0 0 30px #ff557a45;
+}
+
+.duplicate-badge {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  z-index: 4;
+  min-width: 42px;
+  height: 35px;
+  padding: 0 9px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 2px solid #080b10;
+  border-radius: 7px;
+  background: #b6ff46;
+  color: #080b10;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 22px;
+  font-weight: 900;
+  box-shadow: 0 4px 15px #0008;
 }
 
 .small-card {
@@ -539,11 +606,36 @@ a {
   background: #0b1017;
 }
 
-.collection-count {
+.collection-stats {
+  max-width: 700px;
+  margin: 0 auto 35px;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 12px;
+}
+
+.stat-box {
+  padding: 20px 10px;
+  border: 1px solid #ffffff18;
+  border-radius: 9px;
+  background: #ffffff06;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.stat-box strong {
   color: #b6ff46;
-  font-size: 11px;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 36px;
   font-weight: 900;
-  letter-spacing: 2px;
+}
+
+.stat-box span {
+  color: #89919d;
+  font-size: 9px;
+  font-weight: 900;
+  letter-spacing: 1px;
 }
 
 .empty-collection {
@@ -853,7 +945,6 @@ a {
 
 @media (max-width: 750px) {
   .topbar {
-    height: auto;
     min-height: 70px;
     padding: 15px 5%;
     flex-wrap: wrap;
@@ -949,5 +1040,17 @@ a {
 
   .card-name {
     font-size: 14px;
+  }
+
+  .collection-stats {
+    gap: 7px;
+  }
+
+  .stat-box {
+    padding: 15px 5px;
+  }
+
+  .stat-box span {
+    font-size: 8px;
   }
 }
