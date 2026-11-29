@@ -7,22 +7,26 @@ function App() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    async function fetchCards() {
-      const { data, error } = await supabase
-        .from("cards")
-        .select("*");
+  async function fetchCards() {
+    setLoading(true);
+    setError("");
 
-      if (error) {
-        setError("Impossible de charger les cartes.");
-        console.error(error);
-      } else {
-        setCards(data || []);
-      }
+    const { data, error } = await supabase
+      .from("cards")
+      .select("id, name, rarity, image_url, storage_path, created_at")
+      .order("created_at", { ascending: false });
 
-      setLoading(false);
+    if (error) {
+      console.error("Erreur Supabase :", error);
+      setError(error.message);
+    } else {
+      setCards(data || []);
     }
 
+    setLoading(false);
+  }
+
+  useEffect(() => {
     fetchCards();
   }, []);
 
@@ -84,22 +88,33 @@ function App() {
         <section className="packs-section" id="packs">
           <div className="section-heading">
             <div>
-              <span className="subtitle">DÉCOUVRE TON PROCHAIN PACK</span>
+              <span className="subtitle">
+                DÉCOUVRE TON PROCHAIN PACK
+              </span>
               <h2>LES PACKS</h2>
             </div>
-            <span className="pack-count">COLLECTION PRIVÉE</span>
+
+            <span className="pack-count">
+              COLLECTION PRIVÉE
+            </span>
           </div>
 
           <div className="pack-box">
             <div className="pack-visual">🎴</div>
+
             <div className="pack-info">
-              <span className="subtitle">PACK CLUB ORIGINAL</span>
+              <span className="subtitle">
+                PACK CLUB ORIGINAL
+              </span>
+
               <h3>LE PACK CLASSIQUE</h3>
+
               <p>
                 Découvre les cartes de ton groupe.
                 Chaque carte possède son nom,
                 son image et sa rareté.
               </p>
+
               <button className="main-button" disabled>
                 BIENTÔT DISPONIBLE
               </button>
@@ -108,40 +123,81 @@ function App() {
         </section>
 
         <section className="collection-section" id="collection">
-          <span className="subtitle">TON ESPACE PERSONNEL</span>
+          <span className="subtitle">
+            TON ESPACE PERSONNEL
+          </span>
+
           <h2>MA COLLECTION</h2>
-          <p>Retrouve ici toutes les cartes disponibles.</p>
 
-          {loading && <p>Chargement des cartes...</p>}
+          <p>
+            Retrouve ici toutes les cartes disponibles.
+          </p>
 
-          {error && <p>{error}</p>}
+          <button
+            className="main-button"
+            onClick={fetchCards}
+            disabled={loading}
+          >
+            {loading ? "CHARGEMENT..." : "ACTUALISER LES CARTES ↻"}
+          </button>
+
+          {loading && (
+            <p>Chargement des cartes...</p>
+          )}
+
+          {error && (
+            <div className="collection-empty">
+              <h3>ERREUR DE CHARGEMENT</h3>
+              <p>{error}</p>
+            </div>
+          )}
 
           {!loading && !error && cards.length === 0 && (
             <div className="collection-empty">
               <span>🃏</span>
-              <h3>AUCUNE CARTE POUR LE MOMENT</h3>
-              <p>Les cartes apparaîtront ici.</p>
+              <h3>TA COLLECTION EST VIDE</h3>
+              <p>
+                Tes premières cartes apparaîtront ici.
+              </p>
             </div>
           )}
 
-          <div className="cards-grid">
-            {cards.map((card) => (
-              <div className="collection-card" key={card.id}>
-                {card.image && (
-                  <img
-                    src={card.image}
-                    alt={card.name}
-                  />
-                )}
-
-                <span className="card-rarity">
-                  {card.rarity}
+          {!loading && !error && cards.length > 0 && (
+            <>
+              <div className="section-heading">
+                <h3>TES CARTES</h3>
+                <span className="pack-count">
+                  {cards.length} CARTE(S)
                 </span>
-
-                <h3>{card.name}</h3>
               </div>
-            ))}
-          </div>
+
+              <div className="cards-grid">
+                {cards.map((card) => (
+                  <div
+                    className="collection-card"
+                    key={card.id}
+                  >
+                    {card.image_url ? (
+                      <img
+                        src={card.image_url}
+                        alt={card.name}
+                      />
+                    ) : (
+                      <div className="card-player">
+                        🃏
+                      </div>
+                    )}
+
+                    <span className="card-rarity">
+                      {card.rarity || "Sans rareté"}
+                    </span>
+
+                    <h3>{card.name}</h3>
+                  </div>
+                ))}
+              </div>
+            </>
+          )}
         </section>
       </main>
 
@@ -149,6 +205,7 @@ function App() {
         <div className="logo">
           PACK<span>CLUB</span>
         </div>
+
         <p>© 2026 PACK CLUB · COLLECT YOUR CREW</p>
       </footer>
     </div>
