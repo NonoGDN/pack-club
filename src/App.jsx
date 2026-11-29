@@ -9,16 +9,22 @@ function App() {
   const [cards, setCards] = useState([]);
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+
   const [name, setName] = useState("");
   const [rarity, setRarity] = useState("Rare");
   const [file, setFile] = useState(null);
+
   const [saving, setSaving] = useState(false);
+  const [opening, setOpening] = useState(false);
+  const [packCards, setPackCards] = useState([]);
   const [message, setMessage] = useState("");
 
   const isAdmin = user?.id === ADMIN_ID;
 
+  // AUTHENTIFICATION
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setUser(data.session?.user ?? null);
@@ -32,6 +38,7 @@ function App() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
+  // CHARGEMENT DES CARTES
   async function fetchCards() {
     setLoading(true);
 
@@ -53,6 +60,7 @@ function App() {
     fetchCards();
   }, []);
 
+  // CONNEXION
   async function login(e) {
     e.preventDefault();
     setMessage("");
@@ -63,13 +71,17 @@ function App() {
     });
 
     if (error) setMessage(error.message);
+    else setMessage("Connexion réussie !");
   }
 
+  // DECONNEXION
   async function logout() {
     await supabase.auth.signOut();
+    setPackCards([]);
     setMessage("Déconnexion effectuée.");
   }
 
+  // AJOUTER UNE CARTE
   async function addCard(e) {
     e.preventDefault();
 
@@ -127,6 +139,7 @@ function App() {
       setMessage(insertError.message);
     } else {
       setMessage("Carte ajoutée avec succès !");
+
       setName("");
       setRarity("Rare");
       setFile(null);
@@ -140,6 +153,7 @@ function App() {
     setSaving(false);
   }
 
+  // SUPPRIMER UNE CARTE
   async function deleteCard(card) {
     if (!isAdmin) return;
 
@@ -167,8 +181,40 @@ function App() {
     await fetchCards();
   }
 
+  // OUVRIR UN PACK DE 3 CARTES
+  async function openPack() {
+    if (!user) {
+      setMessage("Connecte-toi pour ouvrir un pack !");
+      return;
+    }
+
+    if (opening) return;
+
+    if (cards.length < 3) {
+      setMessage("Il faut au moins 3 cartes disponibles !");
+      return;
+    }
+
+    setOpening(true);
+    setMessage("");
+    setPackCards([]);
+
+    const { data, error } = await supabase.rpc("open_pack");
+
+    if (error) {
+      setMessage(error.message);
+    } else {
+      setPackCards(data || []);
+      setMessage("PACK OUVERT AVEC SUCCÈS !");
+    }
+
+    setOpening(false);
+  }
+
   return (
     <div className="app">
+
+      {/* HEADER */}
       <header className="header">
         <a href="#accueil" className="logo">
           PACK<span>CLUB</span>
@@ -193,8 +239,11 @@ function App() {
       </header>
 
       <main>
+
+        {/* ACCUEIL */}
         <section className="hero" id="accueil">
           <div className="hero-content">
+
             <span className="subtitle">
               LE JEU DE COLLECTION ENTRE POTES
             </span>
@@ -216,10 +265,12 @@ function App() {
             <a href="#packs" className="main-button">
               DÉCOUVRIR LES PACKS →
             </a>
+
           </div>
 
           <div className="hero-card">
             <div className="card-glow"></div>
+
             <div className="card-content">
               <span className="card-rarity">LÉGENDAIRE</span>
               <div className="card-player">?</div>
@@ -229,7 +280,9 @@ function App() {
           </div>
         </section>
 
+        {/* PACKS */}
         <section className="packs-section" id="packs">
+
           <div className="section-heading">
             <div>
               <span className="subtitle">
@@ -237,36 +290,107 @@ function App() {
               </span>
               <h2>LES PACKS</h2>
             </div>
-            <span className="pack-count">COLLECTION PRIVÉE</span>
+
+            <span className="pack-count">
+              COLLECTION PRIVÉE
+            </span>
           </div>
 
           <div className="pack-box">
+
             <div className="pack-visual">🎴</div>
+
             <div className="pack-info">
-              <span className="subtitle">PACK CLUB ORIGINAL</span>
+
+              <span className="subtitle">
+                PACK CLUB ORIGINAL
+              </span>
+
               <h3>LE PACK CLASSIQUE</h3>
+
               <p>
                 Découvre les cartes de ton groupe.
-                Chaque carte possède son nom,
-                son image et sa rareté.
+                3 cartes aléatoires dans chaque pack !
               </p>
-              <button className="main-button" disabled>
-                BIENTÔT DISPONIBLE
+
+              <button
+                className="main-button"
+                onClick={openPack}
+                disabled={opening || cards.length < 3}
+              >
+                {opening
+                  ? "OUVERTURE..."
+                  : "OUVRIR UN PACK 🎴"}
               </button>
+
+              {!user && (
+                <p>Connecte-toi pour ouvrir un pack.</p>
+              )}
+
+              {cards.length < 3 && (
+                <p>Il faut au moins 3 cartes disponibles.</p>
+              )}
+
             </div>
           </div>
+
+          {/* RESULTATS DU PACK */}
+          {packCards.length > 0 && (
+            <div className="pack-results">
+
+              <h2>TON PACK EST OUVERT ! 🎉</h2>
+
+              <p>Voici les 3 cartes que tu as obtenues :</p>
+
+              <div className="cards-grid">
+
+                {packCards.map((card, index) => (
+                  <div className="collection-card" key={`${card.id}-${index}`}>
+
+                    {card.image_url ? (
+                      <img src={card.image_url} alt={card.name} />
+                    ) : (
+                      <div className="card-player">🃏</div>
+                    )}
+
+                    <span className="card-rarity">
+                      {card.rarity}
+                    </span>
+
+                    <h3>{card.name}</h3>
+
+                  </div>
+                ))}
+
+              </div>
+
+              <button
+                className="main-button"
+                onClick={() => setPackCards([])}
+              >
+                FERMER LES RÉSULTATS
+              </button>
+
+            </div>
+          )}
+
         </section>
 
+        {/* COLLECTION GENERALE */}
         <section className="collection-section" id="collection">
+
           <span className="subtitle">TA COLLECTION</span>
+
           <h2>LES CARTES DU CLUB</h2>
 
           {loading && <p>Chargement...</p>}
 
           {!loading && (
             <div className="cards-grid">
+
               {cards.map((card) => (
                 <div className="collection-card" key={card.id}>
+
                   {card.image_url ? (
                     <img src={card.image_url} alt={card.name} />
                   ) : (
@@ -278,22 +402,30 @@ function App() {
                   </span>
 
                   <h3>{card.name}</h3>
+
                 </div>
               ))}
+
             </div>
           )}
 
           {!loading && cards.length === 0 && (
             <p>Aucune carte disponible.</p>
           )}
+
         </section>
 
+        {/* ADMINISTRATION */}
         <section className="collection-section" id="admin">
+
           <span className="subtitle">ESPACE PRIVÉ</span>
+
           <h2>ADMINISTRATION</h2>
 
           {!isAdmin ? (
+
             <form onSubmit={login} className="admin-panel">
+
               <h3>CONNEXION ADMIN</h3>
 
               <input
@@ -315,13 +447,19 @@ function App() {
               <button className="main-button" type="submit">
                 SE CONNECTER
               </button>
+
             </form>
+
           ) : (
+
             <div className="admin-panel">
+
               <h3>BIENVENUE ADMIN 👑</h3>
 
               <form onSubmit={addCard}>
+
                 <label>Nom de la carte</label>
+
                 <input
                   type="text"
                   placeholder="Ex : Nolann"
@@ -331,6 +469,7 @@ function App() {
                 />
 
                 <label>Rareté</label>
+
                 <select
                   value={rarity}
                   onChange={(e) => setRarity(e.target.value)}
@@ -343,11 +482,14 @@ function App() {
                 </select>
 
                 <label>Image de la carte</label>
+
                 <input
                   id="card-image"
                   type="file"
                   accept="image/*"
-                  onChange={(e) => setFile(e.target.files?.[0] || null)}
+                  onChange={(e) =>
+                    setFile(e.target.files?.[0] || null)
+                  }
                   required
                 />
 
@@ -358,14 +500,18 @@ function App() {
                   type="submit"
                   disabled={saving}
                 >
-                  {saving ? "ENREGISTREMENT..." : "AJOUTER LA CARTE +"}
+                  {saving
+                    ? "ENREGISTREMENT..."
+                    : "AJOUTER LA CARTE +"}
                 </button>
+
               </form>
 
               <h3>GÉRER LES CARTES ({cards.length})</h3>
 
               {cards.map((card) => (
                 <div className="admin-card" key={card.id}>
+
                   <span>
                     {card.name} — {card.rarity}
                   </span>
@@ -376,21 +522,31 @@ function App() {
                   >
                     SUPPRIMER
                   </button>
+
                 </div>
               ))}
+
             </div>
+
           )}
 
           {message && <p>{message}</p>}
+
         </section>
+
       </main>
 
+      {/* FOOTER */}
       <footer>
+
         <div className="logo">
           PACK<span>CLUB</span>
         </div>
+
         <p>© 2026 PACK CLUB · COLLECT YOUR CREW</p>
+
       </footer>
+
     </div>
   );
 }
