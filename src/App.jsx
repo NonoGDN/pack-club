@@ -1,10 +1,82 @@
-import "./App.css";
+
 import React, { useEffect, useState } from "react";
-import { supabase } from "./supabase";
 import "./App.css";
+import { supabase } from "./supabase";
 
 const ADMIN_ID = "bae2a36d-22e2-47b8-9839-f0a84ae9a576";
 const BUCKET = "card-images";
+
+const CARD_WIDTH = 800;
+const CARD_HEIGHT = 1000;
+
+async function resizeImage(file) {
+  return new Promise((resolve, reject) => {
+    const image = new Image();
+    const url = URL.createObjectURL(file);
+
+    image.onload = () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = CARD_WIDTH;
+      canvas.height = CARD_HEIGHT;
+
+      const ctx = canvas.getContext("2d");
+
+      const targetRatio = CARD_WIDTH / CARD_HEIGHT;
+      const imageRatio = image.width / image.height;
+
+      let sourceWidth;
+      let sourceHeight;
+      let sourceX;
+      let sourceY;
+
+      if (imageRatio > targetRatio) {
+        sourceHeight = image.height;
+        sourceWidth = image.height * targetRatio;
+        sourceX = (image.width - sourceWidth) / 2;
+        sourceY = 0;
+      } else {
+        sourceWidth = image.width;
+        sourceHeight = image.width / targetRatio;
+        sourceX = 0;
+        sourceY = (image.height - sourceHeight) / 2;
+      }
+
+      ctx.drawImage(
+        image,
+        sourceX,
+        sourceY,
+        sourceWidth,
+        sourceHeight,
+        0,
+        0,
+        CARD_WIDTH,
+        CARD_HEIGHT
+      );
+
+      canvas.toBlob(
+        (blob) => {
+          URL.revokeObjectURL(url);
+
+          if (!blob) {
+            reject(new Error("Impossible de redimensionner l'image."));
+            return;
+          }
+
+          resolve(blob);
+        },
+        "image/jpeg",
+        0.88
+      );
+    };
+
+    image.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("Impossible de lire cette image."));
+    };
+
+    image.src = url;
+  });
+}
 
 function App() {
   const [cards, setCards] = useState([]);
@@ -17,6 +89,7 @@ function App() {
   const [name, setName] = useState("");
   const [rarity, setRarity] = useState("Rare");
   const [file, setFile] = useState(null);
+  const [preview, setPreview] = useState("");
 
   const [saving, setSaving] = useState(false);
   const [opening, setOpening] = useState(false);
@@ -26,7 +99,6 @@ function App() {
 
   const isAdmin = user?.id === ADMIN_ID;
 
-  // AUTHENTIFICATION
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => {
       setUser(data.session?.user ?? null);
@@ -40,7 +112,6 @@ function App() {
     return () => listener.subscription.unsubscribe();
   }, []);
 
-  // CHARGEMENT DES CARTES
   async function fetchCards() {
     setLoading(true);
 
@@ -62,7 +133,18 @@ function App() {
     fetchCards();
   }, []);
 
-  // CONNEXION
+  useEffect(() => {
+    if (!file) {
+      setPreview("");
+      return;
+    }
+
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+
   async function login(e) {
     e.preventDefault();
     setMessage("");
@@ -80,7 +162,6 @@ function App() {
     }
   }
 
-  // DECONNEXION
   async function logout() {
     const { error } = await supabase.auth.signOut();
 
@@ -94,7 +175,6 @@ function App() {
     setMessage("Déconnexion effectuée.");
   }
 
-  // AJOUTER UNE CARTE
   async function addCard(e) {
     e.preventDefault();
 
@@ -121,36 +201,38 @@ function App() {
     setSaving(true);
     setMessage("");
 
-    const extension = file.name.split(".").pop().toLowerCase();
-    const path = `${user.id}/${crypto.randomUUID()}.${extension}`;
+    let path = null;
 
-    const { error: uploadError } = await supabase.storage
-      .from(BUCKET)
-      .upload(path, file);
+    try {
+      // Conversion automatique en image 4:5
+      const resizedImage = await resizeImage(file);
 
-    if (uploadError) {
-      setMessage(uploadError.message);
-      setSaving(false);
-      return;
-    }
+      path = `${user.id}/${crypto.randomUUID()}.jpg`;
 
-    const { data: imageData } = supabase.storage
-      .from(BUCKET)
-      .getPublicUrl(path);
+      const { error: uploadError } = await supabase.storage
+        .from(BUCKET)
+        .upload(path, resizedImage, {
+          contentType: "image/jpeg",
+          cacheControl: "3600",
+        });
 
-    const { error: insertError } = await supabase
-      .from("cards")
-      .insert({
-        name: name.trim(),
-        rarity,
-        image_url: imageData.publicUrl,
-        storage_path: path,
-      });
+      if (uploadError) throw uploadError;
 
-    if (insertError) {
-      await supabase.storage.from(BUCKET).remove([path]);
-      setMessage(insertError.message);
-    } else {
+      const { data: imageData } = supabase.storage
+        .from(BUCKET)
+        .getPublicUrl(path);
+
+      const { error: insertError } = await supabase
+        .from("cards")
+        .insert({
+          name: name.trim(),
+          rarity,
+          image_url: imageData.publicUrl,
+          storage_path: path,
+        });
+
+      if (insertError) throw insertError;
+
       setMessage("Carte ajoutée avec succès !");
 
       setName("");
@@ -161,18 +243,21 @@ function App() {
       if (input) input.value = "";
 
       await fetchCards();
+    } catch (error) {
+      if (path) {
+        await supabase.storage.from(BUCKET).remove([path]);
+      }
+
+      setMessage(error.message || "Une erreur est survenue.");
     }
 
     setSaving(false);
   }
 
-  // SUPPRIMER UNE CARTE
   async function deleteCard(card) {
     if (!isAdmin) return;
 
-    if (!window.confirm(`Supprimer la carte ${card.name} ?`)) {
-      return;
-    }
+    if (!window.confirm(`Supprimer la carte ${card.name} ?`)) return;
 
     const { error } = await supabase
       .from("cards")
@@ -185,16 +270,13 @@ function App() {
     }
 
     if (card.storage_path) {
-      await supabase.storage
-        .from(BUCKET)
-        .remove([card.storage_path]);
+      await supabase.storage.from(BUCKET).remove([card.storage_path]);
     }
 
     setMessage("Carte supprimée !");
     await fetchCards();
   }
 
-  // OUVERTURE DU PACK
   async function openPack() {
     if (!user) {
       setMessage("Connecte-toi pour ouvrir un pack !");
@@ -229,7 +311,6 @@ function App() {
 
     setPackCards(data);
 
-    // Animation du booster
     setTimeout(() => {
       setOpening(false);
       setRevealed(true);
@@ -242,17 +323,47 @@ function App() {
     setRevealed(false);
   }
 
-  function getRarityClass(value) {
+  function getRarityClass(value = "Rare") {
     return value
       .normalize("NFD")
       .replace(/[\u0300-\u036f]/g, "")
       .toLowerCase();
   }
 
+  function renderCard(card, index = 0, reveal = false) {
+    return (
+      <article
+        className={`collection-card rarity-${getRarityClass(card.rarity)} ${
+          reveal ? "pack-reveal" : ""
+        }`}
+        key={`${card.id}-${index}`}
+        style={reveal ? { animationDelay: `${index * 0.8}s` } : {}}
+      >
+        <div className="card-image">
+          {card.image_url ? (
+            <img src={card.image_url} alt={card.name} />
+          ) : (
+            <div className="card-placeholder">🃏</div>
+          )}
+
+          <div className="card-shine"></div>
+          <div className="card-top">
+            <span className="card-rarity">{card.rarity}</span>
+            <span className="card-star">✦</span>
+          </div>
+
+          <div className="card-bottom">
+            <span className="card-edition">PACK CLUB ORIGINAL</span>
+            <h3>{card.name}</h3>
+            <div className="card-bottom-line"></div>
+          </div>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <div className="app">
-
-      {/* HEADER */}
       <header className="header">
         <a href="#accueil" className="logo">
           PACK<span>CLUB</span>
@@ -277,13 +388,9 @@ function App() {
       </header>
 
       <main>
-
-        {/* ACCUEIL */}
         <section className="hero" id="accueil">
           <div className="hero-content">
-            <span className="subtitle">
-              LE JEU DE COLLECTION ENTRE POTES
-            </span>
+            <span className="subtitle">LE JEU DE COLLECTION ENTRE POTES</span>
 
             <h1>
               TES POTES.
@@ -305,35 +412,26 @@ function App() {
           </div>
 
           <div className="hero-card">
-            <div className="card-glow"></div>
-
-            <div className="card-content">
+            <div className="hero-card-inner">
               <span className="card-rarity">LÉGENDAIRE</span>
-              <div className="card-player">?</div>
+              <div className="hero-question">?</div>
               <h2>TA PROCHAINE CARTE</h2>
               <p>PACK CLUB · COLLECTION</p>
             </div>
           </div>
         </section>
 
-        {/* PACKS */}
         <section className="packs-section" id="packs">
-
           <div className="section-heading">
             <div>
-              <span className="subtitle">
-                DÉCOUVRE TON PROCHAIN PACK
-              </span>
+              <span className="subtitle">DÉCOUVRE TON PROCHAIN PACK</span>
               <h2>LES PACKS</h2>
             </div>
 
-            <span className="pack-count">
-              COLLECTION PRIVÉE
-            </span>
+            <span className="pack-count">COLLECTION PRIVÉE</span>
           </div>
 
           <div className="pack-box">
-
             <div className={`pack-visual ${opening ? "pack-shaking" : ""}`}>
               <div className="pack-light"></div>
               <div className="pack-cover">
@@ -345,10 +443,7 @@ function App() {
             </div>
 
             <div className="pack-info">
-              <span className="subtitle">
-                PACK CLUB ORIGINAL
-              </span>
-
+              <span className="subtitle">PACK CLUB ORIGINAL</span>
               <h3>LE PACK CLASSIQUE</h3>
 
               <p>
@@ -368,17 +463,11 @@ function App() {
                   : "OUVRIR UN PACK 🎴"}
               </button>
 
-              {!user && (
-                <p>Connecte-toi pour ouvrir un pack.</p>
-              )}
-
-              {cards.length < 3 && (
-                <p>Il faut au moins 3 cartes disponibles.</p>
-              )}
+              {!user && <p>Connecte-toi pour ouvrir un pack.</p>}
+              {cards.length < 3 && <p>Il faut au moins 3 cartes disponibles.</p>}
             </div>
           </div>
 
-          {/* ANIMATION ET RESULTATS */}
           {opening && (
             <div className="opening-message">
               <div className="opening-spinner"></div>
@@ -389,36 +478,15 @@ function App() {
 
           {revealed && packCards.length === 3 && (
             <div className="pack-overlay">
-
               <div className="pack-results">
-                <span className="subtitle">
-                  PACK CLUB ORIGINAL
-                </span>
-
+                <span className="subtitle">PACK CLUB ORIGINAL</span>
                 <h2>PACK OUVERT !</h2>
-
                 <p>TES 3 NOUVELLES CARTES</p>
 
                 <div className="cards-grid pack-reveal-grid">
-                  {packCards.map((card, index) => (
-                    <div
-                      className={`collection-card pack-reveal rarity-${getRarityClass(card.rarity)}`}
-                      key={`${card.id}-${index}`}
-                      style={{ animationDelay: `${index * 0.8}s` }}
-                    >
-                      {card.image_url ? (
-                        <img src={card.image_url} alt={card.name} />
-                      ) : (
-                        <div className="card-player">🃏</div>
-                      )}
-
-                      <span className="card-rarity">
-                        {card.rarity}
-                      </span>
-
-                      <h3>{card.name}</h3>
-                    </div>
-                  ))}
+                  {packCards.map((card, index) =>
+                    renderCard(card, index, true)
+                  )}
                 </div>
 
                 <button className="main-button" onClick={closePack}>
@@ -427,12 +495,9 @@ function App() {
               </div>
             </div>
           )}
-
         </section>
 
-        {/* COLLECTION */}
         <section className="collection-section" id="collection">
-
           <span className="subtitle">COLLECTION</span>
           <h2>LES CARTES DU CLUB</h2>
 
@@ -440,22 +505,7 @@ function App() {
 
           {!loading && (
             <div className="cards-grid">
-              {cards.map((card) => (
-                <div className="collection-card" key={card.id}>
-
-                  {card.image_url ? (
-                    <img src={card.image_url} alt={card.name} />
-                  ) : (
-                    <div className="card-player">🃏</div>
-                  )}
-
-                  <span className="card-rarity">
-                    {card.rarity}
-                  </span>
-
-                  <h3>{card.name}</h3>
-                </div>
-              ))}
+              {cards.map((card, index) => renderCard(card, index))}
             </div>
           )}
 
@@ -464,14 +514,11 @@ function App() {
           )}
         </section>
 
-        {/* ADMIN */}
         <section className="collection-section" id="admin">
-
           <span className="subtitle">ESPACE PRIVÉ</span>
           <h2>ADMINISTRATION</h2>
 
           {!isAdmin ? (
-
             <form onSubmit={login} className="admin-panel">
               <h3>CONNEXION ADMIN</h3>
 
@@ -495,14 +542,11 @@ function App() {
                 SE CONNECTER
               </button>
             </form>
-
           ) : (
-
             <div className="admin-panel">
               <h3>BIENVENUE ADMIN 👑</h3>
 
               <form onSubmit={addCard}>
-
                 <label>Nom de la carte</label>
 
                 <input
@@ -526,7 +570,7 @@ function App() {
                   <option value="Mythique">Mythique</option>
                 </select>
 
-                <label>Image de la carte</label>
+                <label>Image de la carte (format automatique 4:5)</label>
 
                 <input
                   id="card-image"
@@ -536,32 +580,40 @@ function App() {
                   required
                 />
 
-                {file && <p>Image choisie : {file.name}</p>}
+                {preview && (
+                  <div className="image-preview-container">
+                    <p>APERÇU DE TA CARTE</p>
+                    <div className={`collection-card rarity-${getRarityClass(rarity)}`}>
+                      <div className="card-image">
+                        <img src={preview} alt="Aperçu de la carte" />
+                        <div className="card-shine"></div>
+                        <div className="card-top">
+                          <span className="card-rarity">{rarity}</span>
+                          <span className="card-star">✦</span>
+                        </div>
+                        <div className="card-bottom">
+                          <span className="card-edition">PACK CLUB ORIGINAL</span>
+                          <h3>{name || "NOM DE LA CARTE"}</h3>
+                          <div className="card-bottom-line"></div>
+                        </div>
+                      </div>
+                    </div>
+                    <span className="preview-format">800 × 1000 PX · 4:5</span>
+                  </div>
+                )}
 
-                <button
-                  className="main-button"
-                  type="submit"
-                  disabled={saving}
-                >
-                  {saving
-                    ? "ENREGISTREMENT..."
-                    : "AJOUTER LA CARTE +"}
+                <button className="main-button" type="submit" disabled={saving}>
+                  {saving ? "REDIMENSIONNEMENT..." : "AJOUTER LA CARTE +"}
                 </button>
-
               </form>
 
               <h3>GÉRER LES CARTES ({cards.length})</h3>
 
               {cards.map((card) => (
                 <div className="admin-card" key={card.id}>
-                  <span>
-                    {card.name} — {card.rarity}
-                  </span>
+                  <span>{card.name} — {card.rarity}</span>
 
-                  <button
-                    type="button"
-                    onClick={() => deleteCard(card)}
-                  >
+                  <button type="button" onClick={() => deleteCard(card)}>
                     SUPPRIMER
                   </button>
                 </div>
@@ -570,19 +622,15 @@ function App() {
           )}
 
           {message && <p className="status-message">{message}</p>}
-
         </section>
       </main>
 
-      {/* FOOTER */}
       <footer>
         <div className="logo">
           PACK<span>CLUB</span>
         </div>
-
         <p>© 2026 PACK CLUB · COLLECT YOUR CREW</p>
       </footer>
-
     </div>
   );
 }
