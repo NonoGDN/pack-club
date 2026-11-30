@@ -15,6 +15,14 @@ const RARITY_ORDER = {
   commun: 1,
 };
 
+const RARITY_STATS = [
+  { key: "commun", label: "COMMUNES" },
+  { key: "rare", label: "RARES" },
+  { key: "epique", label: "ÉPIQUES" },
+  { key: "legendaire", label: "LÉGENDAIRES" },
+  { key: "mythique", label: "MYTHIQUES" },
+];
+
 let sharedAudioContext = null;
 
 function playGameSound(kind = "click", rarity = "commun", enabled = true) {
@@ -65,28 +73,20 @@ function playGameSound(kind = "click", rarity = "commun", enabled = true) {
     tones.forEach((frequency, index) => {
       const oscillator = context.createOscillator();
       const gain = context.createGain();
+      const toneStart = start + index * 0.11;
 
       oscillator.type = kind === "error" ? "triangle" : "sine";
-      oscillator.frequency.setValueAtTime(
-        frequency,
-        start + index * 0.11
-      );
+      oscillator.frequency.setValueAtTime(frequency, toneStart);
 
-      gain.gain.setValueAtTime(0.0001, start + index * 0.11);
-      gain.gain.exponentialRampToValueAtTime(
-        0.11,
-        start + index * 0.11 + 0.025
-      );
-      gain.gain.exponentialRampToValueAtTime(
-        0.0001,
-        start + index * 0.11 + 0.2
-      );
+      gain.gain.setValueAtTime(0.0001, toneStart);
+      gain.gain.exponentialRampToValueAtTime(0.11, toneStart + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, toneStart + 0.2);
 
       oscillator.connect(gain);
       gain.connect(context.destination);
 
-      oscillator.start(start + index * 0.11);
-      oscillator.stop(start + index * 0.11 + 0.22);
+      oscillator.start(toneStart);
+      oscillator.stop(toneStart + 0.22);
     });
   } catch (error) {
     console.warn("Son indisponible :", error);
@@ -181,9 +181,7 @@ function Card({
       role={interactive && onClick ? "button" : undefined}
       tabIndex={interactive && onClick ? 0 : undefined}
       aria-label={
-        interactive && onClick
-          ? `Voir la carte ${card.name}`
-          : undefined
+        interactive && onClick ? `Voir la carte ${card.name}` : undefined
       }
     >
       <div className="card-rarity">{card.rarity}</div>
@@ -251,13 +249,9 @@ export default function App() {
   const [lastPackAt, setLastPackAt] = useState(null);
   const [currentTime, setCurrentTime] = useState(Date.now());
 
-  // Zoom des cartes
   const [selectedCard, setSelectedCard] = useState(null);
-
-  // Sons
   const [soundEnabled, setSoundEnabled] = useState(true);
 
-  // Échanges
   const [playerSearch, setPlayerSearch] = useState("");
   const [playerResults, setPlayerResults] = useState([]);
   const [selectedPlayer, setSelectedPlayer] = useState(null);
@@ -301,6 +295,16 @@ export default function App() {
 
   const totalCards = myCards.length;
   const differentCards = groupedCards.length;
+
+  // Statistiques du catalogue : toutes les cartes créées, pas les cartes obtenues.
+  const createdCardsTotal = cards.length;
+
+  const createdCardsByRarity = RARITY_STATS.map((rarity) => ({
+    ...rarity,
+    count: cards.filter(
+      (card) => rarityClass(card.rarity) === rarity.key
+    ).length,
+  }));
 
   const incomingTrades = tradeRequests.filter(
     (trade) => trade.receiver_id === user?.id && trade.status === "pending"
@@ -457,9 +461,7 @@ export default function App() {
     const { data, error } = await supabase.rpc("list_trade_requests");
 
     if (error) {
-      setErrorMessage(
-        "Erreur de chargement des échanges : " + error.message
-      );
+      setErrorMessage("Erreur de chargement des échanges : " + error.message);
     } else {
       setTradeRequests(data || []);
     }
@@ -842,6 +844,7 @@ export default function App() {
         <nav>
           <a href="#accueil">Accueil</a>
           <a href="#packs">Packs</a>
+          <a href="#catalogue">Catalogue</a>
           <a href="#collection">Collection</a>
           {user && <a href="#echanges">Échanges</a>}
           {isAdmin && <a href="#administration">Admin</a>}
@@ -894,6 +897,41 @@ export default function App() {
               <strong>CLUB</strong>
               <small>COLLECTOR EDITION</small>
             </div>
+          </div>
+        </section>
+
+        {/* NOUVEAU : STATISTIQUES DES CARTES CRÉÉES */}
+        <section className="created-cards-section section" id="catalogue">
+          <div className="section-heading">
+            <div className="eyebrow">LE CATALOGUE PACK CLUB</div>
+            <h2>CARTES CRÉÉES</h2>
+            <p>
+              Toutes les cartes disponibles dans le jeu, classées par rareté.
+            </p>
+          </div>
+
+          <div className="created-cards-total">
+            <strong>{createdCardsTotal}</strong>
+            <span>CARTES CRÉÉES AU TOTAL</span>
+          </div>
+
+          <div className="rarity-stats-grid">
+            {createdCardsByRarity.map((rarity) => (
+              <div
+                className={`rarity-stat-card rarity-stat-${rarity.key}`}
+                key={rarity.key}
+              >
+                <span>{rarity.label}</span>
+                <strong>{rarity.count}</strong>
+                <small>
+                  {createdCardsTotal > 0
+                    ? `${Math.round(
+                        (rarity.count / createdCardsTotal) * 100
+                      )} % DU CATALOGUE`
+                    : "0 % DU CATALOGUE"}
+                </small>
+              </div>
+            ))}
           </div>
         </section>
 
