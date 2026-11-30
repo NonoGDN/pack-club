@@ -7,6 +7,14 @@ const ADMIN_ID = "bae2a36d-22e2-47b8-9839-f0a84ae9a576";
 const BUCKET = "card-images";
 const COOLDOWN_MS = 2 * 60 * 1000;
 
+const RARITY_ORDER = {
+  mythique: 5,
+  legendaire: 4,
+  epique: 3,
+  rare: 2,
+  commun: 1,
+};
+
 function resizeImage(file) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -69,30 +77,14 @@ function Card({ card, small = false, count = 1, isNew = false }) {
   if (!card) return null;
 
   return (
-    <article className={`player-card rarity-${rarityClass(card.rarity)} ${small ? "small-card" : ""}`}>
+    <article
+      className={`player-card rarity-${rarityClass(card.rarity)} ${
+        small ? "small-card" : ""
+      }`}
+    >
       <div className="card-rarity">{card.rarity}</div>
 
-      {isNew && (
-        <div
-          className="new-badge"
-          style={{
-            position: "absolute",
-            top: "9px",
-            right: "9px",
-            zIndex: 5,
-            padding: "7px 11px",
-            borderRadius: "5px",
-            background: "#b6ff46",
-            color: "#080b10",
-            fontSize: "11px",
-            fontWeight: 900,
-            letterSpacing: "1px",
-            boxShadow: "0 0 15px #b6ff4680",
-          }}
-        >
-          NEW
-        </div>
-      )}
+      {isNew && <div className="new-badge">NEW</div>}
 
       <div className="card-image">
         {card.image_url ? (
@@ -162,7 +154,12 @@ export default function App() {
       groups[card.id].count += 1;
       return groups;
     }, {})
-  );
+  ).sort((a, b) => {
+    const rarityA = RARITY_ORDER[rarityClass(a.rarity)] || 0;
+    const rarityB = RARITY_ORDER[rarityClass(b.rarity)] || 0;
+
+    return rarityB - rarityA || a.name.localeCompare(b.name);
+  });
 
   const totalCards = myCards.length;
   const differentCards = groupedCards.length;
@@ -313,7 +310,9 @@ export default function App() {
         setEmail("");
         setPassword("");
       } else {
-        setMessage("Compte créé ! Vérifie tes e-mails pour confirmer ton inscription.");
+        setMessage(
+          "Compte créé ! Vérifie tes e-mails pour confirmer ton inscription."
+        );
       }
     } else {
       const { error } = await supabase.auth.signInWithPassword({
@@ -345,14 +344,18 @@ export default function App() {
   async function openPack() {
     if (!user) {
       setErrorMessage("Connecte-toi pour ouvrir un pack !");
-      document.getElementById("compte")?.scrollIntoView({ behavior: "smooth" });
+      document.getElementById("compte")?.scrollIntoView({
+        behavior: "smooth",
+      });
       return;
     }
 
     if (isOpening) return;
 
     if (cooldownRemaining > 0) {
-      setErrorMessage(`Tu dois encore attendre ${formatTime(cooldownRemaining)}.`);
+      setErrorMessage(
+        `Tu dois encore attendre ${formatTime(cooldownRemaining)}.`
+      );
       return;
     }
 
@@ -362,7 +365,6 @@ export default function App() {
     setShowReveal(false);
     setPackCards([]);
 
-    // On récupère les cartes déjà possédées avant l'ouverture
     const previousIds = new Set(myCards.map((card) => card.id));
 
     const { data, error } = await supabase.rpc("open_pack");
@@ -372,7 +374,9 @@ export default function App() {
       setIsOpening(false);
 
       if (error.message.includes("COOLDOWN")) {
-        setErrorMessage("Ton prochain pack sera disponible dans quelques instants.");
+        setErrorMessage(
+          "Ton prochain pack sera disponible dans quelques instants."
+        );
       } else {
         setErrorMessage("Impossible d'ouvrir le pack : " + error.message);
       }
@@ -385,7 +389,6 @@ export default function App() {
       return;
     }
 
-    // Chaque carte est marquée NEW si elle n'était pas déjà possédée
     const revealedCards = data.map((card) => ({
       ...card,
       isNew: !previousIds.has(card.id),
@@ -490,7 +493,9 @@ export default function App() {
   if (loading) {
     return (
       <main className="loading-screen">
-        <div className="loading-logo">PACK<span>CLUB</span></div>
+        <div className="loading-logo">
+          PACK<span>CLUB</span>
+        </div>
         <p>Chargement...</p>
       </main>
     );
@@ -595,13 +600,17 @@ export default function App() {
 
           {user && cooldownRemaining > 0 && (
             <div className="cooldown-panel">
-              <span className="cooldown-label">PROCHAIN PACK DISPONIBLE DANS</span>
+              <span className="cooldown-label">
+                PROCHAIN PACK DISPONIBLE DANS
+              </span>
               <strong>{formatTime(cooldownRemaining)}</strong>
               <div className="cooldown-track">
                 <div
                   className="cooldown-progress"
                   style={{
-                    width: `${100 - (cooldownRemaining / COOLDOWN_MS) * 100}%`,
+                    width: `${
+                      100 - (cooldownRemaining / COOLDOWN_MS) * 100
+                    }%`,
                   }}
                 />
               </div>
@@ -630,7 +639,7 @@ export default function App() {
                 {packCards.map((card, index) => (
                   <div
                     className="reveal-card"
-                    style={{ animationDelay: `${index * 180}ms` }}
+                    style={{ animationDelay: `${index * 150}ms` }}
                     key={`${card.id}-${index}`}
                   >
                     <Card card={card} isNew={card.isNew} />
@@ -688,7 +697,12 @@ export default function App() {
                 </div>
               </div>
 
-              <div className="cards-grid">
+              <div className="collection-order-label">
+                <span>CLASSEMENT</span>
+                <strong>DU PLUS RARE AU PLUS COMMUN</strong>
+              </div>
+
+              <div className="cards-grid collection-grid">
                 {groupedCards.map((card) => (
                   <Card
                     card={card}
@@ -785,7 +799,9 @@ export default function App() {
                 </label>
 
                 <button className="primary-button auth-submit" type="submit">
-                  {authMode === "login" ? "SE CONNECTER" : "CRÉER MON COMPTE"}
+                  {authMode === "login"
+                    ? "SE CONNECTER"
+                    : "CRÉER MON COMPTE"}
                 </button>
               </form>
             </div>
@@ -832,7 +848,9 @@ export default function App() {
                   id="card-file"
                   type="file"
                   accept="image/*"
-                  onChange={(event) => setCardImage(event.target.files?.[0] || null)}
+                  onChange={(event) =>
+                    setCardImage(event.target.files?.[0] || null)
+                  }
                   required
                 />
               </label>
