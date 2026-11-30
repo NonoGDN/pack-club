@@ -65,12 +65,34 @@ function formatTime(milliseconds) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-function Card({ card, small = false, count = 1 }) {
+function Card({ card, small = false, count = 1, isNew = false }) {
   if (!card) return null;
 
   return (
     <article className={`player-card rarity-${rarityClass(card.rarity)} ${small ? "small-card" : ""}`}>
       <div className="card-rarity">{card.rarity}</div>
+
+      {isNew && (
+        <div
+          className="new-badge"
+          style={{
+            position: "absolute",
+            top: "9px",
+            right: "9px",
+            zIndex: 5,
+            padding: "7px 11px",
+            borderRadius: "5px",
+            background: "#b6ff46",
+            color: "#080b10",
+            fontSize: "11px",
+            fontWeight: 900,
+            letterSpacing: "1px",
+            boxShadow: "0 0 15px #b6ff4680",
+          }}
+        >
+          NEW
+        </div>
+      )}
 
       <div className="card-image">
         {card.image_url ? (
@@ -340,6 +362,9 @@ export default function App() {
     setShowReveal(false);
     setPackCards([]);
 
+    // On récupère les cartes déjà possédées avant l'ouverture
+    const previousIds = new Set(myCards.map((card) => card.id));
+
     const { data, error } = await supabase.rpc("open_pack");
 
     if (error) {
@@ -360,7 +385,13 @@ export default function App() {
       return;
     }
 
-    setPackCards(data);
+    // Chaque carte est marquée NEW si elle n'était pas déjà possédée
+    const revealedCards = data.map((card) => ({
+      ...card,
+      isNew: !previousIds.has(card.id),
+    }));
+
+    setPackCards(revealedCards);
 
     setTimeout(async () => {
       setIsOpening(false);
@@ -536,7 +567,7 @@ export default function App() {
           <div className="section-heading">
             <div className="eyebrow">TENTE TA CHANCE</div>
             <h2>OUVRE UN PACK</h2>
-            <p>Chaque pack contient 3 cartes à découvrir.</p>
+            <p>Chaque pack contient 5 cartes à découvrir.</p>
           </div>
 
           <div className={`booster ${isOpening ? "booster-opening" : ""}`}>
@@ -544,7 +575,7 @@ export default function App() {
             <div className="booster-content">
               <span>PACK</span>
               <strong>CLUB</strong>
-              <small>3 CARTES À COLLECTIONNER</small>
+              <small>5 CARTES À COLLECTIONNER</small>
             </div>
           </div>
 
@@ -592,7 +623,7 @@ export default function App() {
 
           {showReveal && packCards.length > 0 && (
             <div className="reveal-section">
-              <div className="eyebrow">NOUVELLES CARTES</div>
+              <div className="eyebrow">CONTENU DU PACK</div>
               <h3>FÉLICITATIONS !</h3>
 
               <div className="cards-grid reveal-grid">
@@ -602,7 +633,7 @@ export default function App() {
                     style={{ animationDelay: `${index * 180}ms` }}
                     key={`${card.id}-${index}`}
                   >
-                    <Card card={card} />
+                    <Card card={card} isNew={card.isNew} />
                   </div>
                 ))}
               </div>
