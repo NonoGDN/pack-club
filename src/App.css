@@ -1,3 +1,4 @@
+
 @import url('https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700;800;900&display=swap');
 
 :root {
@@ -14,9 +15,7 @@
   --line: #ffffff12;
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 html {
   scroll-behavior: smooth;
@@ -29,25 +28,10 @@ body {
   background: var(--background);
 }
 
-button,
-input,
-select {
-  font: inherit;
-}
-
-button,
-a {
-  -webkit-tap-highlight-color: transparent;
-}
-
-button {
-  cursor: pointer;
-}
-
-a {
-  color: inherit;
-  text-decoration: none;
-}
+button, input, select { font: inherit; }
+button, a { -webkit-tap-highlight-color: transparent; }
+button { cursor: pointer; }
+a { color: inherit; text-decoration: none; }
 
 ::selection {
   color: #080b10;
@@ -115,7 +99,7 @@ a {
   justify-content: space-between;
   gap: 25px;
   border-bottom: 1px solid #ffffff12;
-  background: #080c13eF;
+  background: #080c13ef;
   backdrop-filter: blur(20px);
 }
 
@@ -126,9 +110,7 @@ a {
   letter-spacing: -1px;
 }
 
-.logo span {
-  color: var(--green);
-}
+.logo span { color: var(--green); }
 
 .topbar nav {
   display: flex;
@@ -157,13 +139,8 @@ a {
   transition: transform .25s ease;
 }
 
-.topbar nav a:hover {
-  color: white;
-}
-
-.topbar nav a:hover::after {
-  transform: scaleX(1);
-}
+.topbar nav a:hover { color: white; }
+.topbar nav a:hover::after { transform: scaleX(1); }
 
 .header-button {
   min-height: 39px;
@@ -239,8 +216,7 @@ a {
   line-height: 1.9;
 }
 
-.primary-button,
-.secondary-button {
+.primary-button, .secondary-button {
   min-height: 47px;
   padding: 0 25px;
   display: inline-flex;
@@ -253,10 +229,7 @@ a {
   font-size: 10px;
   font-weight: 900;
   letter-spacing: .9px;
-  transition:
-    transform .2s ease,
-    background .2s ease,
-    box-shadow .2s ease;
+  transition: transform .2s, background .2s, box-shadow .2s;
 }
 
 .primary-button:hover {
@@ -395,19 +368,13 @@ a {
   background:
     radial-gradient(circle at 50% 30%, #597e37, transparent 55%),
     linear-gradient(145deg, #1c3020, #090e0b 75%);
-  box-shadow:
-    0 25px 70px #0009,
-    0 0 35px #b6ff4620,
-    inset 0 0 35px #b6ff4610;
+  box-shadow: 0 25px 70px #0009, 0 0 35px #b6ff4620, inset 0 0 35px #b6ff4610;
   transition: transform .3s ease;
 }
 
-.booster:hover {
-  transform: translateY(-6px) rotate(-1deg);
-}
+.booster:hover { transform: translateY(-6px) rotate(-1deg); }
 
-.booster::before,
-.booster::after {
+.booster::before, .booster::after {
   content: "";
   position: absolute;
   inset: 12px;
@@ -465,9 +432,7 @@ a {
   box-shadow: 0 0 60px #b6ff4680;
 }
 
-.booster-opening .booster-shine {
-  animation: shine 1s infinite;
-}
+.booster-opening .booster-shine { animation: shine 1s infinite; }
 
 @keyframes boosterShake {
   from { transform: rotate(-3deg) scale(1.02); }
@@ -479,9 +444,7 @@ a {
   to { left: 150%; }
 }
 
-.open-button {
-  min-width: 255px;
-}
+.open-button { min-width: 255px; }
 
 .open-button:disabled {
   background: #414b3a;
@@ -558,11 +521,9 @@ a {
   animation: spin .7s linear infinite;
 }
 
-@keyframes spin {
-  to { transform: rotate(360deg); }
-}
+@keyframes spin { to { transform: rotate(360deg); } }
 
-/* REVEAL DES 5 CARTES */
+/* REVEAL */
 
 .reveal-section {
   width: 100%;
@@ -607,37 +568,28 @@ a {
 }
 
 @keyframes cardAppear {
-  from {
-    opacity: 0;
-    transform: translateY(35px) scale(.86) rotateY(15deg);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1) rotateY(0);
-  }
+  from { opacity: 0; transform: translateY(35px) scale(.86) rotateY(15deg); }
+  to { opacity: 1; transform: translateY(0) scale(1) rotateY(0); }
 }
 
-/* CARTES */
+/* CARTES - IMAGE PLEIN FORMAT */
 
 .player-card {
+  --rarity-color: 150, 160, 175;
   isolation: isolate;
   position: relative;
   width: 100%;
   min-width: 0;
   aspect-ratio: 4 / 5;
-  padding: 9px;
+  padding: 0;
   overflow: hidden;
   border: 2px solid #aeb5bf;
   border-radius: 15px;
-  display: flex;
-  flex-direction: column;
-  background: linear-gradient(145deg, #29313b, #10151c 75%);
+  display: block;
+  background: #111722;
   box-shadow: 0 12px 30px #0008;
   transform-style: preserve-3d;
-  transition:
-    transform .35s ease,
-    box-shadow .35s ease,
-    filter .35s ease;
+  transition: transform .35s ease, box-shadow .35s ease, filter .35s ease;
 }
 
 .player-card::before {
@@ -647,52 +599,29 @@ a {
   z-index: 3;
   pointer-events: none;
   opacity: .25;
-  background: linear-gradient(
-    115deg,
-    transparent 20%,
-    #ffffff50 45%,
-    transparent 65%
-  );
+  background: linear-gradient(115deg, transparent 20%, #ffffff50 45%, transparent 65%);
   transform: translateX(-130%);
   transition: transform .8s ease;
 }
 
-.player-card:hover::before {
-  transform: translateX(130%);
-}
+.player-card:hover::before { transform: translateX(130%); }
 
 .player-card:hover {
   z-index: 5;
   transform: translateY(-8px) scale(1.025);
 }
 
-.card-rarity {
-  position: relative;
-  z-index: 5;
-  align-self: flex-start;
-  max-width: calc(100% - 5px);
-  padding: 6px 10px;
-  margin-bottom: 7px;
-  overflow: hidden;
-  border: 1px solid #ffffff25;
-  border-radius: 5px;
-  background: #ffffff18;
-  color: #fff;
-  font-size: 9px;
-  font-weight: 900;
-  text-transform: uppercase;
-  letter-spacing: 1px;
-  backdrop-filter: blur(8px);
-}
+/* IMAGE */
 
 .card-image {
-  position: relative;
-  z-index: 1;
-  flex: 1;
-  min-height: 0;
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
   overflow: hidden;
-  border: 1px solid #ffffff16;
-  border-radius: 9px;
+  border: 0;
+  border-radius: inherit;
   background: #171d25;
 }
 
@@ -701,11 +630,30 @@ a {
   height: 100%;
   display: block;
   object-fit: cover;
-  transition: transform .6s ease, filter .5s ease;
+  object-position: center;
+  transition: transform .7s cubic-bezier(.2, .7, .2, 1), filter .5s ease;
 }
 
 .player-card:hover .card-image img {
-  transform: scale(1.055);
+  transform: scale(1.07);
+  filter: saturate(1.12) contrast(1.04);
+}
+
+/* Dégradé inférieur pour faire ressortir le nom */
+
+.card-image::after {
+  content: "";
+  position: absolute;
+  inset: 25% 0 0;
+  z-index: 1;
+  pointer-events: none;
+  background: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(var(--rarity-color), .12) 35%,
+    rgba(var(--rarity-color), .42) 68%,
+    rgba(0, 0, 0, .96) 100%
+  );
 }
 
 .no-image {
@@ -717,25 +665,61 @@ a {
   font-family: "Barlow Condensed", sans-serif;
   font-size: 25px;
   font-weight: 900;
+  background:
+    radial-gradient(circle at 50% 40%, rgba(var(--rarity-color), .45), transparent 60%),
+    #101722;
 }
 
+/* RARETÉ */
+
+.card-rarity {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 6;
+  max-width: calc(100% - 24px);
+  padding: 7px 11px;
+  overflow: hidden;
+  border: 1px solid #ffffff45;
+  border-radius: 5px;
+  background: #080b10a8;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 900;
+  text-transform: uppercase;
+  letter-spacing: 1.2px;
+  backdrop-filter: blur(12px);
+  box-shadow: 0 4px 15px #0007;
+}
+
+/* NOM */
+
 .card-name {
-  position: relative;
-  z-index: 4;
-  min-height: 42px;
-  padding: 9px 3px 3px;
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 6;
+  min-height: 65px;
+  padding: 25px 12px 13px;
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: center;
   color: #fff;
   font-family: "Barlow Condensed", sans-serif;
-  font-size: clamp(15px, 1.6vw, 21px);
+  font-size: clamp(18px, 1.8vw, 25px);
   font-weight: 900;
-  line-height: 1.1;
+  line-height: 1;
   text-align: center;
   text-transform: uppercase;
   overflow-wrap: anywhere;
-  text-shadow: 0 2px 8px #000;
+  text-shadow: 0 2px 5px #000, 0 4px 15px #000;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    rgba(var(--rarity-color), .22) 35%,
+    rgba(var(--rarity-color), .65) 100%
+  );
 }
 
 .small-card {
@@ -747,9 +731,9 @@ a {
 
 .new-badge {
   position: absolute;
-  top: 9px;
-  right: 9px;
-  z-index: 7;
+  top: 12px;
+  right: 12px;
+  z-index: 8;
   padding: 7px 10px;
   border: 1px solid #e6ffc4;
   border-radius: 5px;
@@ -763,21 +747,15 @@ a {
 }
 
 @keyframes newPop {
-  from {
-    opacity: 0;
-    transform: scale(.3) rotate(-12deg);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1) rotate(0);
-  }
+  from { opacity: 0; transform: scale(.3) rotate(-12deg); }
+  to { opacity: 1; transform: scale(1) rotate(0); }
 }
 
 /* COMMUN */
 
 .rarity-commun {
+  --rarity-color: 145, 155, 170;
   border-color: #aab4c1;
-  background: linear-gradient(145deg, #59636f, #171d25 75%);
   box-shadow: 0 8px 22px #0007;
 }
 
@@ -793,14 +771,14 @@ a {
 
 .rarity-commun .card-rarity {
   color: #e5eaf0;
-  background: #ffffff20;
+  background: #454f5eaa;
 }
 
 /* RARE */
 
 .rarity-rare {
+  --rarity-color: 30, 145, 235;
   border-color: #48baff;
-  background: linear-gradient(145deg, #164f85, #09182d 75%);
   box-shadow: 0 0 12px #249bff55, 0 0 28px #249bff20;
 }
 
@@ -810,19 +788,14 @@ a {
   inset: -50%;
   z-index: 2;
   pointer-events: none;
-  background: linear-gradient(
-    120deg,
-    transparent 40%,
-    #54c8ff35 50%,
-    transparent 60%
-  );
+  background: linear-gradient(120deg, transparent 40%, #54c8ff35 50%, transparent 60%);
   animation: rareGlow 5s linear infinite;
 }
 
 .rarity-rare .card-rarity {
   color: #c8efff;
-  background: #168bdc55;
-  border-color: #8bdcff80;
+  background: #168bdcaa;
+  border-color: #8bdcff;
 }
 
 @keyframes rareGlow {
@@ -833,8 +806,8 @@ a {
 /* EPIQUE */
 
 .rarity-epique {
+  --rarity-color: 160, 65, 225;
   border-color: #cf70ff;
-  background: linear-gradient(145deg, #56227e, #190d2c 75%);
   box-shadow: 0 0 15px #b84dff70, 0 0 40px #9b32ff30;
 }
 
@@ -853,7 +826,7 @@ a {
 
 .rarity-epique .card-rarity {
   color: #f0caff;
-  background: #9c3be866;
+  background: #9c3be8aa;
   border-color: #e4a5ff;
 }
 
@@ -865,8 +838,8 @@ a {
 /* LEGENDAIRE */
 
 .rarity-legendaire {
+  --rarity-color: 220, 145, 30;
   border-color: #ffd15c;
-  background: linear-gradient(145deg, #79501b, #261707 75%);
   box-shadow: 0 0 18px #ffbd4575, 0 0 40px #ffae2630;
   animation: legendaryPulse 3s ease-in-out infinite;
 }
@@ -877,20 +850,13 @@ a {
   inset: -60%;
   z-index: 2;
   pointer-events: none;
-  background: conic-gradient(
-    from 0deg,
-    transparent,
-    #ffe49a30,
-    transparent,
-    #ffbc4535,
-    transparent
-  );
+  background: conic-gradient(transparent, #ffe49a30, transparent, #ffbc4535, transparent);
   animation: legendarySpin 9s linear infinite;
 }
 
 .rarity-legendaire .card-rarity {
   color: #fff1bd;
-  background: #b7781c88;
+  background: #b7781cbb;
   border-color: #ffe29a;
   box-shadow: 0 0 12px #ffcb5580;
 }
@@ -900,25 +866,20 @@ a {
 }
 
 @keyframes legendaryPulse {
-  0%, 100% {
-    box-shadow: 0 0 15px #ffbd4560, 0 0 30px #ffae2625;
-  }
-  50% {
-    box-shadow: 0 0 25px #ffcf65a0, 0 0 50px #ffae2650;
-  }
+  0%, 100% { box-shadow: 0 0 15px #ffbd4560, 0 0 30px #ffae2625; }
+  50% { box-shadow: 0 0 25px #ffcf65a0, 0 0 50px #ffae2650; }
 }
 
 /* MYTHIQUE */
 
 .rarity-mythique {
+  --rarity-color: 180, 75, 205;
   border: 3px solid transparent;
   background:
     linear-gradient(145deg, #160d28, #090a16 75%) padding-box,
     linear-gradient(135deg, #ff4c9a, #ffd76b, #8e55ff, #48eaff, #ff4c9a) border-box;
   background-size: auto, 300% 300%;
-  animation:
-    mythicBorder 4s linear infinite,
-    mythicPulse 2.5s ease-in-out infinite;
+  animation: mythicBorder 4s linear infinite, mythicPulse 2.5s ease-in-out infinite;
 }
 
 .rarity-mythique::before {
@@ -993,9 +954,9 @@ a {
 
 .duplicate-badge {
   position: absolute;
-  top: 9px;
-  right: 9px;
-  z-index: 7;
+  top: 12px;
+  right: 12px;
+  z-index: 8;
   min-width: 42px;
   height: 35px;
   padding: 0 9px;
@@ -1130,8 +1091,7 @@ a {
     #080b10;
 }
 
-.auth-card,
-.account-card {
+.auth-card, .account-card {
   width: min(100%, 450px);
   margin: 0 auto;
   padding: 32px;
@@ -1166,19 +1126,15 @@ a {
   color: #080a0e;
 }
 
-.auth-tab:hover {
-  border-color: var(--green);
-}
+.auth-tab:hover { border-color: var(--green); }
 
-.auth-card form,
-.admin-form {
+.auth-card form, .admin-form {
   display: flex;
   flex-direction: column;
   gap: 18px;
 }
 
-.auth-card label,
-.admin-form label {
+.auth-card label, .admin-form label {
   display: flex;
   flex-direction: column;
   gap: 9px;
@@ -1188,9 +1144,7 @@ a {
   text-align: left;
 }
 
-.auth-card input,
-.admin-form input,
-.admin-form select {
+.auth-card input, .admin-form input, .admin-form select {
   width: 100%;
   min-height: 46px;
   padding: 12px 14px;
@@ -1203,9 +1157,7 @@ a {
   transition: border-color .2s, box-shadow .2s;
 }
 
-.auth-card input:focus,
-.admin-form input:focus,
-.admin-form select:focus {
+.auth-card input:focus, .admin-form input:focus, .admin-form select:focus {
   border-color: var(--green);
   box-shadow: 0 0 0 3px #b6ff4610;
 }
@@ -1215,9 +1167,7 @@ a {
   margin-top: 8px;
 }
 
-.account-card {
-  text-align: center;
-}
+.account-card { text-align: center; }
 
 .account-avatar {
   width: 70px;
@@ -1262,9 +1212,7 @@ a {
 
 /* ADMINISTRATION */
 
-.admin-section {
-  background: #0a1018;
-}
+.admin-section { background: #0a1018; }
 
 .admin-form {
   max-width: 570px;
@@ -1303,9 +1251,7 @@ a {
   transition: border-color .2s;
 }
 
-.admin-card-row:hover {
-  border-color: #b6ff4640;
-}
+.admin-card-row:hover { border-color: #b6ff4640; }
 
 .admin-card-row img {
   width: 48px;
@@ -1345,9 +1291,7 @@ a {
   transition: .2s;
 }
 
-.delete-button:hover {
-  background: #ff526820;
-}
+.delete-button:hover { background: #ff526820; }
 
 /* FOOTER */
 
@@ -1398,9 +1342,7 @@ a {
   font-weight: 900;
 }
 
-.loading-logo span {
-  color: var(--green);
-}
+.loading-logo span { color: var(--green); }
 
 /* TABLETTES */
 
@@ -1415,21 +1357,18 @@ a {
     gap: 12px;
   }
 
-  .reveal-section {
-    padding: 30px 18px;
-  }
-
-  .player-card {
-    padding: 7px;
-  }
+  .reveal-section { padding: 30px 18px; }
 
   .card-rarity {
-    padding: 5px 7px;
+    top: 9px;
+    left: 9px;
+    padding: 6px 8px;
     font-size: 8px;
   }
 
   .card-name {
-    font-size: 16px;
+    min-height: 58px;
+    font-size: 19px;
   }
 }
 
@@ -1450,9 +1389,7 @@ a {
     padding: 5px 0 9px;
   }
 
-  .topbar nav a {
-    font-size: 10px;
-  }
+  .topbar nav a { font-size: 10px; }
 
   .hero {
     min-height: 650px;
@@ -1474,34 +1411,20 @@ a {
     height: 220px;
   }
 
-  .hero-card-back {
-    left: calc(50% - 65px);
-  }
+  .hero-card-back { left: calc(50% - 65px); }
+  .hero-card-front { left: calc(50% - 135px); }
+  .hero-card-front strong { font-size: 50px; }
 
-  .hero-card-front {
-    left: calc(50% - 135px);
-  }
+  .section { padding: 70px 5%; }
 
-  .hero-card-front strong {
-    font-size: 50px;
-  }
-
-  .section {
-    padding: 70px 5%;
-  }
-
-  .section-heading {
-    margin-bottom: 38px;
-  }
+  .section-heading { margin-bottom: 38px; }
 
   .reveal-section {
     padding: 28px 15px;
     margin-top: 55px;
   }
 
-  .reveal-section h3 {
-    font-size: 38px;
-  }
+  .reveal-section h3 { font-size: 38px; }
 
   .reveal-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -1514,36 +1437,35 @@ a {
     justify-self: center;
   }
 
-  .cards-grid,
-  .collection-grid {
+  .cards-grid, .collection-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 15px;
   }
 
-  .player-card {
-    padding: 7px;
+  .card-rarity {
+    top: 8px;
+    left: 8px;
+    padding: 6px 8px;
+    font-size: 8px;
   }
 
   .card-name {
-    min-height: 38px;
-    font-size: 16px;
+    min-height: 55px;
+    padding: 22px 8px 11px;
+    font-size: 18px;
   }
 
-  .small-card {
-    max-width: none;
+  .small-card { max-width: none; }
+
+  .new-badge, .duplicate-badge {
+    top: 8px;
+    right: 8px;
   }
 
-  .collection-stats {
-    gap: 8px;
-  }
+  .collection-stats { gap: 8px; }
 
-  .stat-box {
-    padding: 17px 7px;
-  }
-
-  .stat-box strong {
-    font-size: 32px;
-  }
+  .stat-box { padding: 17px 7px; }
+  .stat-box strong { font-size: 32px; }
 
   .stat-box span {
     font-size: 8px;
@@ -1556,46 +1478,31 @@ a {
     gap: 7px;
   }
 
-  .auth-card,
-  .account-card,
-  .admin-form {
-    padding: 22px;
-  }
+  .auth-card, .account-card, .admin-form { padding: 22px; }
 }
 
 /* PETITS TELEPHONES */
 
 @media (max-width: 390px) {
-  .topbar nav {
-    gap: 12px;
-  }
+  .topbar nav { gap: 12px; }
+  .topbar nav a { font-size: 9px; }
+  .hero h1 { font-size: 58px; }
 
-  .topbar nav a {
-    font-size: 9px;
-  }
+  .cards-grid, .reveal-grid { gap: 10px; }
 
-  .hero h1 {
-    font-size: 58px;
-  }
-
-  .cards-grid,
-  .reveal-grid {
-    gap: 10px;
-  }
-
-  .player-card {
-    padding: 5px;
-    border-radius: 11px;
-  }
+  .player-card { border-radius: 11px; }
 
   .card-rarity {
-    padding: 4px 6px;
+    top: 6px;
+    left: 6px;
+    padding: 5px 6px;
     font-size: 7px;
   }
 
   .card-name {
-    min-height: 34px;
-    font-size: 14px;
+    min-height: 48px;
+    padding: 19px 6px 9px;
+    font-size: 15px;
   }
 
   .new-badge {
@@ -1605,17 +1512,18 @@ a {
     font-size: 8px;
   }
 
-  .collection-stats {
-    gap: 6px;
+  .duplicate-badge {
+    top: 6px;
+    right: 6px;
+    min-width: 35px;
+    height: 30px;
+    font-size: 19px;
   }
 
-  .stat-box {
-    padding: 14px 4px;
-  }
+  .collection-stats { gap: 6px; }
 
-  .stat-box span {
-    font-size: 7px;
-  }
+  .stat-box { padding: 14px 4px; }
+  .stat-box span { font-size: 7px; }
 
   .booster {
     width: 210px;
@@ -1626,9 +1534,7 @@ a {
 /* ACCESSIBILITE */
 
 @media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
+  *, *::before, *::after {
     scroll-behavior: auto !important;
     animation-duration: .01ms !important;
     animation-iteration-count: 1 !important;
