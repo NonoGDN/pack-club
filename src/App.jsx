@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import "./App.css";
@@ -14,6 +15,84 @@ const RARITY_ORDER = {
   commun: 1,
 };
 
+let sharedAudioContext = null;
+
+function playGameSound(kind = "click", rarity = "commun", enabled = true) {
+  if (!enabled || typeof window === "undefined") return;
+
+  try {
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
+
+    if (!AudioContextClass) return;
+
+    if (!sharedAudioContext) {
+      sharedAudioContext = new AudioContextClass();
+    }
+
+    const context = sharedAudioContext;
+
+    if (context.state === "suspended") {
+      context.resume();
+    }
+
+    const rarityTones = {
+      commun: [420],
+      rare: [520, 680],
+      epique: [580, 760, 920],
+      legendaire: [650, 850, 1050],
+      mythique: [520, 740, 980, 1250],
+    };
+
+    let tones = [440];
+
+    if (kind === "card") {
+      tones = rarityTones[rarityClass(rarity)] || [420];
+    } else if (kind === "pack") {
+      tones = [330, 440, 550, 660];
+    } else if (kind === "reveal") {
+      tones = rarityTones[rarityClass(rarity)] || [520, 680];
+    } else if (kind === "trade") {
+      tones = [520, 660, 880];
+    } else if (kind === "success") {
+      tones = [660, 880, 1100];
+    } else if (kind === "error") {
+      tones = [260, 190];
+    }
+
+    const start = context.currentTime;
+
+    tones.forEach((frequency, index) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+
+      oscillator.type = kind === "error" ? "triangle" : "sine";
+      oscillator.frequency.setValueAtTime(
+        frequency,
+        start + index * 0.11
+      );
+
+      gain.gain.setValueAtTime(0.0001, start + index * 0.11);
+      gain.gain.exponentialRampToValueAtTime(
+        0.11,
+        start + index * 0.11 + 0.025
+      );
+      gain.gain.exponentialRampToValueAtTime(
+        0.0001,
+        start + index * 0.11 + 0.2
+      );
+
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+
+      oscillator.start(start + index * 0.11);
+      oscillator.stop(start + index * 0.11 + 0.22);
+    });
+  } catch (error) {
+    console.warn("Son indisponible :", error);
+  }
+}
+
 function resizeImage(file) {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -22,6 +101,7 @@ function resizeImage(file) {
     reader.onload = (event) => {
       image.src = event.target.result;
     };
+
     reader.onerror = reject;
 
     image.onload = () => {
@@ -72,14 +152,39 @@ function formatTime(milliseconds) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
-function Card({ card, small = false, count = 1, isNew = false }) {
+function Card({
+  card,
+  small = false,
+  count = 1,
+  isNew = false,
+  onClick,
+  interactive = true,
+}) {
   if (!card) return null;
 
   return (
     <article
       className={`player-card rarity-${rarityClass(card.rarity)} ${
         small ? "small-card" : ""
-      }`}
+      } ${interactive && onClick ? "card-clickable" : ""}`}
+      onClick={interactive ? onClick : undefined}
+      onKeyDown={
+        interactive && onClick
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                onClick();
+              }
+            }
+          : undefined
+      }
+      role={interactive && onClick ? "button" : undefined}
+      tabIndex={interactive && onClick ? 0 : undefined}
+      aria-label={
+        interactive && onClick
+          ? `Voir la carte ${card.name}`
+          : undefined
+      }
     >
       <div className="card-rarity">{card.rarity}</div>
 
@@ -95,10 +200,26 @@ function Card({ card, small = false, count = 1, isNew = false }) {
 
       <div className="card-name">{card.name}</div>
 
-      {count > 1 && (
-        <div className="duplicate-badge">×{count}</div>
-      )}
+      {count > 1 && <div className="duplicate-badge">×{count}</div>}
     </article>
+  );
+}
+
+function TradeCardPreview({ image, name, rarity }) {
+  return (
+    <div className="trade-card-preview">
+      {image ? (
+        <img src={image} alt={name} />
+      ) : (
+        <div className="trade-no-image">PC</div>
+      )}
+      <div>
+        <strong>{name || "Carte inconnue"}</strong>
+        <span className={`trade-rarity rarity-text-${rarityClass(rarity)}`}>
+          {rarity || "Commun"}
+        </span>
+      </div>
+    </div>
   );
 }
 
@@ -129,6 +250,24 @@ export default function App() {
 
   const [lastPackAt, setLastPackAt] = useState(null);
   const [currentTime, setCurrentTime] = useState(Date.now());
+
+  // Zoom des cartes
+  const [selectedCard, setSelectedCard] = useState(null);
+
+  // Sons
+  const [soundEnabled, setSoundEnabled] = useState(true);
+
+  // Échanges
+  const [playerSearch, setPlayerSearch] = useState("");
+  const [playerResults, setPlayerResults] = useState([]);
+  const [selectedPlayer, setSelectedPlayer] = useState(null);
+  const [selectedPlayerCards, setSelectedPlayerCards] = useState([]);
+  const [selectedOfferedId, setSelectedOfferedId] = useState("");
+  const [selectedRequestedId, setSelectedRequestedId] = useState("");
+  const [tradeRequests, setTradeRequests] = useState([]);
+  const [tradeLoading, setTradeLoading] = useState(false);
+  const [tradeBusy, setTradeBusy] = useState(false);
+  const [searchingPlayers, setSearchingPlayers] = useState(false);
 
   const isAdmin = user?.id === ADMIN_ID;
 
@@ -163,6 +302,18 @@ export default function App() {
   const totalCards = myCards.length;
   const differentCards = groupedCards.length;
 
+  const incomingTrades = tradeRequests.filter(
+    (trade) => trade.receiver_id === user?.id && trade.status === "pending"
+  );
+
+  const outgoingTrades = tradeRequests.filter(
+    (trade) => trade.sender_id === user?.id && trade.status === "pending"
+  );
+
+  const tradeHistory = tradeRequests.filter(
+    (trade) => trade.status !== "pending"
+  );
+
   useEffect(() => {
     let mounted = true;
 
@@ -196,9 +347,14 @@ export default function App() {
   useEffect(() => {
     if (user) {
       fetchMyCollection();
+      fetchTradeRequests();
     } else {
       setMyCards([]);
       setLastPackAt(null);
+      setTradeRequests([]);
+      setPlayerResults([]);
+      setSelectedPlayer(null);
+      setSelectedPlayerCards([]);
     }
   }, [user]);
 
@@ -209,6 +365,29 @@ export default function App() {
 
     return () => clearInterval(interval);
   }, []);
+
+  useEffect(() => {
+    function handleEscape(event) {
+      if (event.key === "Escape") {
+        setSelectedCard(null);
+      }
+    }
+
+    window.addEventListener("keydown", handleEscape);
+
+    return () => {
+      window.removeEventListener("keydown", handleEscape);
+    };
+  }, []);
+
+  function playSound(kind, rarity) {
+    playGameSound(kind, rarity, soundEnabled);
+  }
+
+  function openCardZoom(card) {
+    setSelectedCard(card);
+    playSound("card", card.rarity);
+  }
 
   async function fetchCards() {
     const { data, error } = await supabase
@@ -268,6 +447,146 @@ export default function App() {
 
     setCollectionLoading(false);
     return collection;
+  }
+
+  async function fetchTradeRequests() {
+    if (!user) return;
+
+    setTradeLoading(true);
+
+    const { data, error } = await supabase.rpc("list_trade_requests");
+
+    if (error) {
+      setErrorMessage(
+        "Erreur de chargement des échanges : " + error.message
+      );
+    } else {
+      setTradeRequests(data || []);
+    }
+
+    setTradeLoading(false);
+  }
+
+  async function searchPlayers(event) {
+    event?.preventDefault();
+
+    if (!playerSearch.trim()) {
+      setErrorMessage("Entre un pseudo pour rechercher un joueur.");
+      return;
+    }
+
+    setErrorMessage("");
+    setSearchingPlayers(true);
+    setPlayerResults([]);
+    setSelectedPlayer(null);
+    setSelectedPlayerCards([]);
+
+    const { data, error } = await supabase.rpc("search_trade_players", {
+      p_query: playerSearch.trim(),
+    });
+
+    if (error) {
+      setErrorMessage("Erreur de recherche : " + error.message);
+    } else {
+      setPlayerResults(data || []);
+
+      if (!data || data.length === 0) {
+        setMessage("Aucun joueur trouvé.");
+      }
+    }
+
+    setSearchingPlayers(false);
+  }
+
+  async function selectTradePlayer(player) {
+    setErrorMessage("");
+    setMessage("");
+    setSelectedPlayer(player);
+    setSelectedPlayerCards([]);
+    setSelectedRequestedId("");
+
+    const { data, error } = await supabase.rpc(
+      "get_trade_player_cards",
+      {
+        p_user_id: player.user_id,
+      }
+    );
+
+    if (error) {
+      setErrorMessage(
+        "Impossible de charger les cartes de ce joueur : " + error.message
+      );
+      return;
+    }
+
+    setSelectedPlayerCards(data || []);
+  }
+
+  async function createTrade() {
+    if (!selectedPlayer || !selectedOfferedId || !selectedRequestedId) {
+      setErrorMessage("Sélectionne les deux cartes pour proposer un échange.");
+      return;
+    }
+
+    setTradeBusy(true);
+    setErrorMessage("");
+    setMessage("");
+
+    const { error } = await supabase.rpc("create_trade_request", {
+      p_receiver_id: selectedPlayer.user_id,
+      p_offered_id: selectedOfferedId,
+      p_requested_id: selectedRequestedId,
+    });
+
+    if (error) {
+      setErrorMessage("Impossible d'envoyer l'échange : " + error.message);
+      playSound("error");
+    } else {
+      setMessage(`Proposition envoyée à ${selectedPlayer.username} !`);
+      playSound("trade");
+
+      setSelectedPlayer(null);
+      setSelectedPlayerCards([]);
+      setSelectedOfferedId("");
+      setSelectedRequestedId("");
+      setPlayerSearch("");
+      setPlayerResults([]);
+
+      await fetchTradeRequests();
+    }
+
+    setTradeBusy(false);
+  }
+
+  async function respondToTrade(trade, accept) {
+    setTradeBusy(true);
+    setErrorMessage("");
+    setMessage("");
+
+    const { error } = await supabase.rpc("respond_trade_request", {
+      p_request_id: trade.id,
+      p_accept: accept,
+    });
+
+    if (error) {
+      setErrorMessage("Erreur pendant le traitement : " + error.message);
+      playSound("error");
+    } else {
+      setMessage(
+        accept
+          ? "Échange accepté ! Les cartes ont été transférées."
+          : "Proposition refusée."
+      );
+
+      playSound(accept ? "success" : "click");
+
+      await Promise.all([
+        fetchTradeRequests(),
+        fetchMyCollection(),
+      ]);
+    }
+
+    setTradeBusy(false);
   }
 
   async function handleAuth(event) {
@@ -337,6 +656,7 @@ export default function App() {
       setMessage("Tu es déconnecté.");
       setPackCards([]);
       setShowReveal(false);
+      setSelectedCard(null);
     }
   }
 
@@ -364,6 +684,8 @@ export default function App() {
     setShowReveal(false);
     setPackCards([]);
 
+    playSound("pack");
+
     const previousIds = new Set(myCards.map((card) => card.id));
 
     const { data, error } = await supabase.rpc("open_pack");
@@ -379,6 +701,8 @@ export default function App() {
       } else {
         setErrorMessage("Impossible d'ouvrir le pack : " + error.message);
       }
+
+      playSound("error");
       return;
     }
 
@@ -398,6 +722,14 @@ export default function App() {
     setTimeout(async () => {
       setIsOpening(false);
       setShowReveal(true);
+
+      const rarestCard = [...revealedCards].sort(
+        (a, b) =>
+          (RARITY_ORDER[rarityClass(b.rarity)] || 0) -
+          (RARITY_ORDER[rarityClass(a.rarity)] || 0)
+      )[0];
+
+      playSound("reveal", rarestCard?.rarity);
       await fetchMyCollection();
     }, 1600);
   }
@@ -511,18 +843,30 @@ export default function App() {
           <a href="#accueil">Accueil</a>
           <a href="#packs">Packs</a>
           <a href="#collection">Collection</a>
+          {user && <a href="#echanges">Échanges</a>}
           {isAdmin && <a href="#administration">Admin</a>}
         </nav>
 
-        {user ? (
-          <button className="header-button" onClick={logout}>
-            Déconnexion
+        <div className="header-actions">
+          <button
+            className={`sound-toggle ${soundEnabled ? "sound-on" : ""}`}
+            onClick={() => setSoundEnabled((value) => !value)}
+            title={soundEnabled ? "Désactiver les sons" : "Activer les sons"}
+            aria-label={soundEnabled ? "Désactiver les sons" : "Activer les sons"}
+          >
+            {soundEnabled ? "♫ SON ON" : "♫ SON OFF"}
           </button>
-        ) : (
-          <a className="header-button" href="#compte">
-            Connexion
-          </a>
-        )}
+
+          {user ? (
+            <button className="header-button" onClick={logout}>
+              Déconnexion
+            </button>
+          ) : (
+            <a className="header-button" href="#compte">
+              Connexion
+            </a>
+          )}
+        </div>
       </header>
 
       <main>
@@ -641,7 +985,11 @@ export default function App() {
                     style={{ animationDelay: `${index * 150}ms` }}
                     key={`${card.id}-${index}`}
                   >
-                    <Card card={card} isNew={card.isNew} />
+                    <Card
+                      card={card}
+                      isNew={card.isNew}
+                      onClick={() => openCardZoom(card)}
+                    />
                   </div>
                 ))}
               </div>
@@ -708,12 +1056,365 @@ export default function App() {
                     key={card.id}
                     small
                     count={card.count}
+                    onClick={() => openCardZoom(card)}
                   />
                 ))}
               </div>
             </>
           )}
         </section>
+
+        {user && (
+          <section className="trades-section section" id="echanges">
+            <div className="section-heading">
+              <div className="eyebrow">FAIS CIRCULER TES CARTES</div>
+              <h2>ÉCHANGES</h2>
+              <p>
+                Propose tes cartes aux autres joueurs et récupère celles
+                qui te manquent.
+              </p>
+            </div>
+
+            <div className="trade-create-panel">
+              <div className="trade-panel-heading">
+                <span className="trade-icon">⇄</span>
+                <div>
+                  <h3>PROPOSER UN ÉCHANGE</h3>
+                  <p>Choisis un joueur et les deux cartes à échanger.</p>
+                </div>
+              </div>
+
+              <form className="trade-search-form" onSubmit={searchPlayers}>
+                <input
+                  type="text"
+                  value={playerSearch}
+                  onChange={(event) => setPlayerSearch(event.target.value)}
+                  placeholder="Rechercher un joueur par son pseudo..."
+                />
+                <button
+                  className="primary-button"
+                  type="submit"
+                  disabled={searchingPlayers}
+                >
+                  {searchingPlayers ? "RECHERCHE..." : "RECHERCHER"}
+                </button>
+              </form>
+
+              {playerResults.length > 0 && (
+                <div className="trade-player-results">
+                  <div className="trade-subheading">JOUEURS TROUVÉS</div>
+
+                  {playerResults.map((player) => (
+                    <button
+                      className={`trade-player-result ${
+                        selectedPlayer?.user_id === player.user_id
+                          ? "selected"
+                          : ""
+                      }`}
+                      key={player.user_id}
+                      onClick={() => selectTradePlayer(player)}
+                      type="button"
+                    >
+                      <span className="trade-player-avatar">
+                        {(player.username || "?").charAt(0).toUpperCase()}
+                      </span>
+                      <span>{player.username}</span>
+                      <strong>
+                        {selectedPlayer?.user_id === player.user_id
+                          ? "SÉLECTIONNÉ"
+                          : "CHOISIR"}
+                      </strong>
+                    </button>
+                  ))}
+                </div>
+              )}
+
+              {selectedPlayer && (
+                <div className="trade-builder">
+                  <div className="trade-selected-player">
+                    <span>ÉCHANGE AVEC</span>
+                    <strong>{selectedPlayer.username}</strong>
+                  </div>
+
+                  <div className="trade-choice-grid">
+                    <div className="trade-choice">
+                      <label htmlFor="offered-card">
+                        <span>1. TA CARTE</span>
+                        <small>La carte que tu proposes</small>
+                      </label>
+
+                      <select
+                        id="offered-card"
+                        value={selectedOfferedId}
+                        onChange={(event) =>
+                          setSelectedOfferedId(event.target.value)
+                        }
+                      >
+                        <option value="">Choisir une carte...</option>
+                        {myCards.map((card) => (
+                          <option
+                            key={card.collection_id}
+                            value={card.collection_id}
+                          >
+                            {card.name} — {card.rarity}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div className="trade-choice">
+                      <label htmlFor="requested-card">
+                        <span>2. SA CARTE</span>
+                        <small>La carte que tu souhaites recevoir</small>
+                      </label>
+
+                      <select
+                        id="requested-card"
+                        value={selectedRequestedId}
+                        onChange={(event) =>
+                          setSelectedRequestedId(event.target.value)
+                        }
+                      >
+                        <option value="">Choisir une carte...</option>
+                        {selectedPlayerCards.map((card) => (
+                          <option
+                            key={card.collection_id}
+                            value={card.collection_id}
+                          >
+                            {card.name} — {card.rarity}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
+
+                  {myCards.length === 0 && (
+                    <p className="trade-empty-message">
+                      Tu n'as aucune carte à proposer pour le moment.
+                    </p>
+                  )}
+
+                  {selectedPlayerCards.length === 0 && (
+                    <p className="trade-empty-message">
+                      Ce joueur ne possède aucune carte à échanger.
+                    </p>
+                  )}
+
+                  <div className="trade-preview">
+                    <div>
+                      <span>TON OFFRE</span>
+                      {(() => {
+                        const card = myCards.find(
+                          (item) => item.collection_id === selectedOfferedId
+                        );
+
+                        return card ? (
+                          <TradeCardPreview
+                            image={card.image_url}
+                            name={card.name}
+                            rarity={card.rarity}
+                          />
+                        ) : (
+                          <p>Aucune carte sélectionnée</p>
+                        );
+                      })()}
+                    </div>
+
+                    <div className="trade-preview-arrow">⇄</div>
+
+                    <div>
+                      <span>SA CARTE</span>
+                      {(() => {
+                        const card = selectedPlayerCards.find(
+                          (item) => item.collection_id === selectedRequestedId
+                        );
+
+                        return card ? (
+                          <TradeCardPreview
+                            image={card.image_url}
+                            name={card.name}
+                            rarity={card.rarity}
+                          />
+                        ) : (
+                          <p>Aucune carte sélectionnée</p>
+                        );
+                      })()}
+                    </div>
+                  </div>
+
+                  <button
+                    className="primary-button trade-send-button"
+                    onClick={createTrade}
+                    disabled={
+                      tradeBusy ||
+                      !selectedOfferedId ||
+                      !selectedRequestedId ||
+                      selectedPlayerCards.length === 0
+                    }
+                  >
+                    {tradeBusy
+                      ? "ENVOI EN COURS..."
+                      : "ENVOYER LA PROPOSITION"}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div className="trade-lists">
+              <div className="trade-list-panel">
+                <div className="trade-list-heading">
+                  <h3>DEMANDES REÇUES</h3>
+                  <span>{incomingTrades.length}</span>
+                </div>
+
+                {tradeLoading ? (
+                  <p className="subtle-text">Chargement...</p>
+                ) : incomingTrades.length === 0 ? (
+                  <p className="trade-empty-message">
+                    Tu n'as aucune demande en attente.
+                  </p>
+                ) : (
+                  <div className="trade-request-list">
+                    {incomingTrades.map((trade) => (
+                      <div className="trade-request" key={trade.id}>
+                        <div className="trade-request-top">
+                          <strong>{trade.sender_name}</strong>
+                          <span className="trade-status pending">
+                            EN ATTENTE
+                          </span>
+                        </div>
+
+                        <div className="trade-request-cards">
+                          <TradeCardPreview
+                            image={trade.offered_image_url}
+                            name={trade.offered_name}
+                            rarity={trade.offered_rarity}
+                          />
+                          <span className="trade-request-arrow">⇄</span>
+                          <TradeCardPreview
+                            image={trade.requested_image_url}
+                            name={trade.requested_name}
+                            rarity={trade.requested_rarity}
+                          />
+                        </div>
+
+                        <div className="trade-request-actions">
+                          <button
+                            className="trade-accept"
+                            disabled={tradeBusy}
+                            onClick={() => respondToTrade(trade, true)}
+                          >
+                            ACCEPTER
+                          </button>
+                          <button
+                            className="trade-reject"
+                            disabled={tradeBusy}
+                            onClick={() => respondToTrade(trade, false)}
+                          >
+                            REFUSER
+                          </button>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="trade-list-panel">
+                <div className="trade-list-heading">
+                  <h3>DEMANDES ENVOYÉES</h3>
+                  <span>{outgoingTrades.length}</span>
+                </div>
+
+                {tradeLoading ? (
+                  <p className="subtle-text">Chargement...</p>
+                ) : outgoingTrades.length === 0 ? (
+                  <p className="trade-empty-message">
+                    Tu n'as envoyé aucune demande en attente.
+                  </p>
+                ) : (
+                  <div className="trade-request-list">
+                    {outgoingTrades.map((trade) => (
+                      <div className="trade-request" key={trade.id}>
+                        <div className="trade-request-top">
+                          <strong>{trade.receiver_name}</strong>
+                          <span className="trade-status pending">
+                            EN ATTENTE
+                          </span>
+                        </div>
+
+                        <div className="trade-request-cards">
+                          <TradeCardPreview
+                            image={trade.offered_image_url}
+                            name={trade.offered_name}
+                            rarity={trade.offered_rarity}
+                          />
+                          <span className="trade-request-arrow">⇄</span>
+                          <TradeCardPreview
+                            image={trade.requested_image_url}
+                            name={trade.requested_name}
+                            rarity={trade.requested_rarity}
+                          />
+                        </div>
+
+                        <p className="trade-waiting">
+                          En attente de réponse du joueur.
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="trade-history-panel">
+              <div className="trade-list-heading">
+                <h3>HISTORIQUE DES ÉCHANGES</h3>
+                <span>{tradeHistory.length}</span>
+              </div>
+
+              {tradeHistory.length === 0 ? (
+                <p className="trade-empty-message">
+                  Aucun échange terminé pour le moment.
+                </p>
+              ) : (
+                <div className="trade-history-list">
+                  {tradeHistory.map((trade) => {
+                    const isSender = trade.sender_id === user.id;
+                    const otherPlayer = isSender
+                      ? trade.receiver_name
+                      : trade.sender_name;
+
+                    return (
+                      <div className="trade-history-row" key={trade.id}>
+                        <div>
+                          <strong>{otherPlayer}</strong>
+                          <span>
+                            {trade.status === "accepted"
+                              ? "Échange accepté"
+                              : "Proposition refusée"}
+                          </span>
+                        </div>
+
+                        <span
+                          className={`trade-status ${
+                            trade.status === "accepted"
+                              ? "accepted"
+                              : "rejected"
+                          }`}
+                        >
+                          {trade.status === "accepted"
+                            ? "ACCEPTÉ"
+                            : "REFUSÉ"}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         <section className="account-section section" id="compte">
           <div className="section-heading">
@@ -895,6 +1596,48 @@ export default function App() {
         <p>COLLECTIONNE. DÉCOUVRE. RECOMMENCE.</p>
         <small>© 2026 PACK CLUB</small>
       </footer>
+
+      {selectedCard && (
+        <div
+          className="card-modal-backdrop"
+          onClick={() => setSelectedCard(null)}
+          role="presentation"
+        >
+          <div
+            className="card-modal"
+            onClick={(event) => event.stopPropagation()}
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Carte ${selectedCard.name}`}
+          >
+            <button
+              className="card-modal-close"
+              onClick={() => setSelectedCard(null)}
+              aria-label="Fermer"
+            >
+              ×
+            </button>
+
+            <div className="card-modal-glow"></div>
+
+            <div className="card-modal-card">
+              <Card card={selectedCard} interactive={false} />
+            </div>
+
+            <div className="card-modal-details">
+              <span className="eyebrow">PACK CLUB COLLECTOR</span>
+              <h2>{selectedCard.name}</h2>
+              <span
+                className={`modal-rarity rarity-text-${rarityClass(
+                  selectedCard.rarity
+                )}`}
+              >
+                {selectedCard.rarity}
+              </span>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
