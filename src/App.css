@@ -2294,3 +2294,108 @@ a { color: inherit; text-decoration: none; }
     transition-duration: .01ms !important;
   }
 }
+
+/* =========================================
+   CARTES CRÉÉES - STATISTIQUES DU CATALOGUE
+========================================= */
+
+.created-cards-section {
+  padding-top: 70px;
+  padding-bottom: 70px;
+}
+
+.created-cards-total {
+  max-width: 420px;
+  margin: 35px auto;
+  padding: 30px;
+  text-align: center;
+  background: linear-gradient(145deg, #151d1a, #0b100e);
+  border: 1px solid rgba(135, 255, 75, 0.3);
+  border-radius: 20px;
+  box-shadow: 0 0 35px rgba(135, 255, 75, 0.08);
+}
+
+.created-cards-total strong {
+  display: block;
+  color: #a4ff65;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 68px;
+  font-weight: 900;
+}
+
+.created-cards-total span {
+  color: #aab5aa;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 2px;
+}
+
+.rarity-stats-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 15px;
+}
+
+.rarity-stat-card {
+  padding: 22px 12px;
+  text-align: center;
+  background: #101612;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 16px;
+  transition: transform 0.2s ease, box-shadow 0.2s ease;
+}
+
+.rarity-stat-card:hover {
+  transform: translateY(-5px);
+}
+
+.rarity-stat-card span,
+.rarity-stat-card small {
+  display: block;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.rarity-stat-card strong {
+  display: block;
+  margin: 12px 0;
+  font-family: "Barlow Condensed", sans-serif;
+  font-size: 42px;
+  font-weight: 900;
+}
+
+.rarity-stat-card small {
+  color: #89938b;
+  font-size: 9px;
+}
+
+.rarity-stat-commun strong {
+  color: #d5d5d5;
+}
+
+.rarity-stat-rare strong {
+  color: #62b9ff;
+}
+
+.rarity-stat-epique strong {
+  color: #bd78ff;
+}
+
+.rarity-stat-legendaire strong {
+  color: #ffbd55;
+}
+
+.rarity-stat-mythique strong {
+  color: #ff5c8a;
+}
+
+@media (max-width: 750px) {
+  .rarity-stats-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .rarity-stat-card:last-child {
+    grid-column: 1 / -1;
+  }
+}
