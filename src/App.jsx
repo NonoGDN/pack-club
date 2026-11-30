@@ -1,3 +1,4 @@
+
 import React, { useEffect, useState } from "react";
 import { supabase } from "./supabase";
 import "./App.css";
@@ -72,6 +73,10 @@ function formatTime(milliseconds) {
   return `${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}`;
 }
 
+function formatCoins(value) {
+  return Number(value || 0).toLocaleString("fr-FR");
+}
+
 function Card({ card, small = false, count = 1, isNew = false }) {
   if (!card) return null;
 
@@ -95,20 +100,23 @@ function Card({ card, small = false, count = 1, isNew = false }) {
 
       <div className="card-name">{card.name}</div>
 
-      {count > 1 && (
-        <div className="duplicate-badge">×{count}</div>
-      )}
+      {count > 1 && <div className="duplicate-badge">×{count}</div>}
     </article>
   );
 }
 
 export default function App() {
   const [user, setUser] = useState(null);
+
   const [cards, setCards] = useState([]);
   const [myCards, setMyCards] = useState([]);
+  const [marketListings, setMarketListings] = useState([]);
+  const [walletBalance, setWalletBalance] = useState(0);
 
   const [loading, setLoading] = useState(true);
   const [collectionLoading, setCollectionLoading] = useState(false);
+  const [marketLoading, setMarketLoading] = useState(false);
+  const [transactionLoading, setTransactionLoading] = useState("");
 
   const [authMode, setAuthMode] = useState("login");
   const [username, setUsername] = useState("");
@@ -195,9 +203,11 @@ export default function App() {
 
   useEffect(() => {
     if (user) {
-      fetchMyCollection();
+      loadPlayerData();
     } else {
       setMyCards([]);
+      setMarketListings([]);
+      setWalletBalance(0);
       setLastPackAt(null);
     }
   }, [user]);
@@ -221,6 +231,23 @@ export default function App() {
     } else {
       setCards(data || []);
     }
+  }
+
+  async function fetchWallet() {
+    if (!user) return;
+
+    const { data, error } = await supabase
+      .from("wallets")
+      .select("balance")
+      .eq("user_id", user.id)
+      .maybeSingle();
+
+    if (error) {
+      setErrorMessage("Erreur du portefeuille : " + error.message);
+      return;
+    }
+
+    setWalletBalance(data?.balance ?? 0);
   }
 
   async function fetchMyCollection() {
@@ -268,6 +295,50 @@ export default function App() {
 
     setCollectionLoading(false);
     return collection;
+  }
+
+  async function fetchMarketplace() {
+    if (!user) return;
+
+    setMarketLoading(true);
+
+    const { data, error } = await supabase
+      .from("marketplace_listings")
+      .select(`
+        id,
+        user_card_id,
+        card_id,
+        seller_id,
+        price,
+        status,
+        created_at,
+        cards (
+          id,
+          name,
+          rarity,
+          image_url
+        )
+      `)
+      .eq("status", "active")
+      .order("created_at", { ascending: false });
+
+    if (error) {
+      setErrorMessage("Erreur du marketplace : " + error.message);
+    } else {
+      setMarketListings(
+        (data || []).filter((listing) => listing.cards)
+      );
+    }
+
+    setMarketLoading(false);
+  }
+
+  async function loadPlayerData() {
+    await Promise.all([
+      fetchWallet(),
+      fetchMyCollection(),
+      fetchMarketplace(),
+    ]);
   }
 
   async function handleAuth(event) {
@@ -402,6 +473,125 @@ export default function App() {
     }, 1600);
   }
 
+  async function sellCard(card) {
+    if (!user || !card.collection_id) return;
+
+    const rawPrice = window.prompt(
+      `À quel prix veux-tu vendre "${card.name}" ?\n\nIndique le prix en PACK COINS (PC).`
+    );
+
+    if (rawPrice === null) return;
+
+    const price = Number(rawPrice);
+
+    if (!Number.isSafeInteger(price) || price <= 0) {
+      setErrorMessage("Entre un prix entier supérieur à 0 PC.");
+      return;
+    }
+
+    setErrorMessage("");
+    setMessage("");
+    setTransactionLoading(card.collection_id);
+
+    const { error } = await supabase.rpc(
+      "create_marketplace_listing",
+      {
+        p_user_card_id: card.collection_id,
+        p_price: price,
+      }
+    );
+
+    if (error) {
+      setErrorMessage("Impossible de mettre la carte en vente : " + error.message);
+    } else {
+      setMessage(`${card.name} est maintenant en vente pour ${formatCoins(price)} PC !`);
+      await Promise.all([
+        fetchMyCollection(),
+        fetchMarketplace(),
+      ]);
+    }
+
+    setTransactionLoading("");
+  }
+
+  async function cancelListing(listing) {
+    const confirmed = window.confirm(
+      `Retirer "${listing.cards.name}" du marketplace ?`
+    );
+
+    if (!confirmed) return;
+
+    setErrorMessage("");
+    setMessage("");
+    setTransactionLoading(listing.id);
+
+    const { error } = await supabase.rpc(
+      "cancel_marketplace_listing",
+      {
+        p_listing_id: listing.id,
+      }
+    );
+
+    if (error) {
+      setErrorMessage("Impossible de retirer l'annonce : " + error.message);
+    } else {
+      setMessage("Annonce retirée. Ta carte est de nouveau disponible dans ta collection.");
+      await Promise.all([
+        fetchMyCollection(),
+        fetchMarketplace(),
+      ]);
+    }
+
+    setTransactionLoading("");
+  }
+
+  async function buyListing(listing) {
+    if (!user) {
+      setErrorMessage("Connecte-toi pour acheter une carte.");
+      return;
+    }
+
+    if (listing.seller_id === user.id) {
+      setErrorMessage("Tu ne peux pas acheter ta propre carte.");
+      return;
+    }
+
+    if (Number(walletBalance) < Number(listing.price)) {
+      setErrorMessage("Tu n'as pas assez de PACK COINS pour cet achat.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Acheter "${listing.cards.name}" pour ${formatCoins(listing.price)} PC ?`
+    );
+
+    if (!confirmed) return;
+
+    setErrorMessage("");
+    setMessage("");
+    setTransactionLoading(listing.id);
+
+    const { error } = await supabase.rpc(
+      "buy_marketplace_listing",
+      {
+        p_listing_id: listing.id,
+      }
+    );
+
+    if (error) {
+      setErrorMessage("Achat impossible : " + error.message);
+    } else {
+      setMessage(`Félicitations ! Tu as acheté ${listing.cards.name} !`);
+      await Promise.all([
+        fetchWallet(),
+        fetchMyCollection(),
+        fetchMarketplace(),
+      ]);
+    }
+
+    setTransactionLoading("");
+  }
+
   async function addCard(event) {
     event.preventDefault();
     setErrorMessage("");
@@ -489,6 +679,14 @@ export default function App() {
     user?.email?.split("@")[0] ||
     "Joueur";
 
+  const myListings = marketListings.filter(
+    (listing) => listing.seller_id === user?.id
+  );
+
+  const otherListings = marketListings.filter(
+    (listing) => listing.seller_id !== user?.id
+  );
+
   if (loading) {
     return (
       <main className="loading-screen">
@@ -511,18 +709,28 @@ export default function App() {
           <a href="#accueil">Accueil</a>
           <a href="#packs">Packs</a>
           <a href="#collection">Collection</a>
+          {user && <a href="#marketplace">Marketplace</a>}
           {isAdmin && <a href="#administration">Admin</a>}
         </nav>
 
-        {user ? (
-          <button className="header-button" onClick={logout}>
-            Déconnexion
-          </button>
-        ) : (
-          <a className="header-button" href="#compte">
-            Connexion
-          </a>
-        )}
+        <div className="header-actions">
+          {user && (
+            <a className="coin-balance" href="#compte" title="Mon portefeuille">
+              <span>◈</span>
+              {formatCoins(walletBalance)} PC
+            </a>
+          )}
+
+          {user ? (
+            <button className="header-button" onClick={logout}>
+              Déconnexion
+            </button>
+          ) : (
+            <a className="header-button" href="#compte">
+              Connexion
+            </a>
+          )}
+        </div>
       </header>
 
       <main>
@@ -702,18 +910,159 @@ export default function App() {
               </div>
 
               <div className="cards-grid collection-grid">
-                {groupedCards.map((card) => (
-                  <Card
-                    card={card}
-                    key={card.id}
-                    small
-                    count={card.count}
-                  />
-                ))}
+                {groupedCards.map((card) => {
+                  const isListed = myListings.some(
+                    (listing) => listing.user_card_id === card.collection_id
+                  );
+
+                  return (
+                    <div className="collection-card-wrapper" key={card.id}>
+                      <Card
+                        card={card}
+                        small
+                        count={card.count}
+                      />
+
+                      {isListed ? (
+                        <span className="listed-label">EN VENTE</span>
+                      ) : (
+                        <button
+                          className="sell-card-button"
+                          onClick={() => sellCard(card)}
+                          disabled={transactionLoading === card.collection_id}
+                        >
+                          {transactionLoading === card.collection_id
+                            ? "MISE EN VENTE..."
+                            : "VENDRE UNE CARTE"}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </>
           )}
         </section>
+
+        {user && (
+          <section className="marketplace-section section" id="marketplace">
+            <div className="section-heading">
+              <div className="eyebrow">ACHÈTE. VENDS. ÉCHANGE.</div>
+              <h2>MARKETPLACE</h2>
+              <p>
+                Découvre les cartes mises en vente par les autres joueurs.
+              </p>
+            </div>
+
+            <div className="market-wallet">
+              <span>TON PORTEFEUILLE</span>
+              <strong>◈ {formatCoins(walletBalance)} PC</strong>
+            </div>
+
+            <div className="market-toolbar">
+              <div>
+                <strong>LES ANNONCES</strong>
+                <span>{otherListings.length} carte(s) disponible(s)</span>
+              </div>
+
+              <button
+                className="secondary-button"
+                onClick={() => {
+                  fetchMarketplace();
+                  fetchWallet();
+                }}
+                disabled={marketLoading}
+              >
+                {marketLoading ? "ACTUALISATION..." : "ACTUALISER"}
+              </button>
+            </div>
+
+            {marketLoading ? (
+              <p className="subtle-text">Chargement du marketplace...</p>
+            ) : otherListings.length === 0 ? (
+              <div className="market-empty">
+                <div className="empty-icon">◈</div>
+                <h3>AUCUNE ANNONCE POUR LE MOMENT</h3>
+                <p>
+                  Les cartes mises en vente par les joueurs apparaîtront ici.
+                </p>
+              </div>
+            ) : (
+              <div className="market-grid">
+                {otherListings.map((listing) => (
+                  <article className="market-card" key={listing.id}>
+                    <Card card={listing.cards} small />
+
+                    <div className="market-card-info">
+                      <span className="market-seller">VENDEUR</span>
+                      <strong>JOUEUR PACK CLUB</strong>
+                      <div className="market-price">
+                        ◈ {formatCoins(listing.price)} PC
+                      </div>
+
+                      <button
+                        className="market-buy-button"
+                        onClick={() => buyListing(listing)}
+                        disabled={
+                          transactionLoading === listing.id ||
+                          Number(walletBalance) < Number(listing.price)
+                        }
+                      >
+                        {transactionLoading === listing.id
+                          ? "ACHAT..."
+                          : Number(walletBalance) < Number(listing.price)
+                            ? "PC INSUFFISANTS"
+                            : "ACHETER"}
+                      </button>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+
+            <div className="my-listings">
+              <div className="market-toolbar">
+                <div>
+                  <strong>MES ANNONCES</strong>
+                  <span>{myListings.length} carte(s) en vente</span>
+                </div>
+              </div>
+
+              {myListings.length === 0 ? (
+                <p className="subtle-text">
+                  Tu n'as aucune carte en vente actuellement.
+                </p>
+              ) : (
+                <div className="my-listings-grid">
+                  {myListings.map((listing) => (
+                    <div className="my-listing-row" key={listing.id}>
+                      <img
+                        src={listing.cards.image_url}
+                        alt={listing.cards.name}
+                      />
+
+                      <div>
+                        <strong>{listing.cards.name}</strong>
+                        <span>{listing.cards.rarity}</span>
+                        <b>◈ {formatCoins(listing.price)} PC</b>
+                      </div>
+
+                      <button
+                        className="delete-button"
+                        onClick={() => cancelListing(listing)}
+                        disabled={transactionLoading === listing.id}
+                      >
+                        {transactionLoading === listing.id
+                          ? "..."
+                          : "RETIRER"}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         <section className="account-section section" id="compte">
           <div className="section-heading">
@@ -728,7 +1077,14 @@ export default function App() {
               </div>
               <h3>BIENVENUE, {displayName.toUpperCase()}</h3>
               <p>{user.email}</p>
+
+              <div className="account-wallet">
+                <span>MON PORTEFEUILLE</span>
+                <strong>◈ {formatCoins(walletBalance)} PC</strong>
+              </div>
+
               {isAdmin && <span className="admin-label">ADMINISTRATEUR</span>}
+
               <button className="secondary-button" onClick={logout}>
                 SE DÉCONNECTER
               </button>
