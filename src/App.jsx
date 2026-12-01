@@ -1,96 +1,160 @@
+                  <div className="trade-choice-grid">
+                    <div className="trade-choice">
+                      <label htmlFor="offered-card">
+                        <span>1. TA CARTE</span>
+                        <small>La carte que tu proposes</small>
+                      </label>
 
-import React, { useEffect, useState } from "react";
-import { supabase } from "./supabase";
-import "./App.css";
+                      <select
+                        id="offered-card"
+                        value={selectedOfferedId}
+                        onChange={(event) =>
+                          setSelectedOfferedId(event.target.value)
+                        }
+                      >
+                        <option value="">Choisir une carte...</option>
+                        {myCards.map((card) => (
+                          <option
+                            key={card.collection_id}
+                            value={card.collection_id}
+                          >
+                            {card.name} — {card.rarity}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
 
-const ADMIN_ID = "bae2a36d-22e2-47b8-9839-f0a84ae9a576";
-const BUCKET = "card-images";
-const COOLDOWN_MS = 2 * 60 * 1000;
+                    <div className="trade-choice">
+                      <label htmlFor="requested-card">
+                        <span>2. SA CARTE</span>
+                        <small>La carte que tu souhaites recevoir</small>
+                      </label>
 
-const RARITY_ORDER = {
-  mythique: 5,
-  legendaire: 4,
-  epique: 3,
-  rare: 2,
-  commun: 1,
-};
+                      <select
+                        id="requested-card"
+                        value={selectedRequestedId}
+                        onChange={(event) =>
+                          setSelectedRequestedId(event.target.value)
+                        }
+                      >
+                        <option value="">Choisir une carte...</option>
+                        {selectedPlayerCards.map((card) => (
+                          <option
+                            key={card.collection_id}
+                            value={card.collection_id}
+                          >
+                            {card.name} — {card.rarity}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                  </div>
 
-const RARITY_STATS = [
-  { key: "commun", label: "COMMUNES" },
-  { key: "rare", label: "RARES" },
-  { key: "epique", label: "ÉPIQUES" },
-  { key: "legendaire", label: "LÉGENDAIRES" },
-  { key: "mythique", label: "MYTHIQUES" },
-];
+                  {myCards.length === 0 && (
+                    <p className="trade-empty-message">
+                      Tu n'as aucune carte à proposer pour le moment.
+                    </p>
+                  )}
 
-let sharedAudioContext = null;
+                  {selectedPlayerCards.length === 0 && (
+                    <p className="trade-empty-message">
+                      Ce joueur ne possède aucune carte à échanger.
+                    </p>
+                  )}
 
-function playGameSound(kind = "click", rarity = "commun", enabled = true) {
-  if (!enabled || typeof window === "undefined") return;
+                  <div className="trade-preview">
+                    <div>
+                      <span>TON OFFRE</span>
+                      {(() => {
+                        const card = myCards.find(
+                          (item) => item.collection_id === selectedOfferedId
+                        );
 
-  try {
-    const AudioContextClass =
-      window.AudioContext || window.webkitAudioContext;
+                        return card ? (
+                          <TradeCardPreview
+                            image={card.image_url}
+                            name={card.name}
+                            rarity={card.rarity}
+                          />
+                        ) : (
+                          <p>Aucune carte sélectionnée</p>
+                        );
+                      })()}
+                    </div>
 
-    if (!AudioContextClass) return;
+                    <div className="trade-preview-arrow">⇄</div>
 
-    if (!sharedAudioContext) {
-      sharedAudioContext = new AudioContextClass();
-    }
+                    <div>
+                      <span>SA CARTE</span>
+                      {(() => {
+                        const card = selectedPlayerCards.find(
+                          (item) => item.collection_id === selectedRequestedId
+                        );
 
-    const context = sharedAudioContext;
+                        return card ? (
+                          <TradeCardPreview
+                            image={card.image_url}
+                            name={card.name}
+                            rarity={card.rarity}
+                          />
+                        ) : (
+                          <p>Aucune carte sélectionnée</p>
+                        );
+                      })()}
+                    </div>
+                  </div>
 
-    if (context.state === "suspended") {
-      context.resume();
-    }
+                  <button
+                    className="primary-button trade-send-button"
+                    onClick={createTrade}
+                    disabled={
+                      tradeBusy ||
+                      !selectedOfferedId ||
+                      !selectedRequestedId ||
+                      selectedPlayerCards.length === 0
+                    }
+                  >
+                    {tradeBusy
+                      ? "ENVOI EN COURS..."
+                      : "ENVOYER LA PROPOSITION"}
+                  </button>
+                </div>
+              )}
+            </div>
 
-    const rarityTones = {
-      commun: [420],
-      rare: [520, 680],
-      epique: [580, 760, 920],
-      legendaire: [650, 850, 1050],
-      mythique: [520, 740, 980, 1250],
-    };
+            <div className="trade-lists">
+              <div className="trade-list-panel">
+                <div className="trade-list-heading">
+                  <h3>DEMANDES REÇUES</h3>
+                  <span>{incomingTrades.length}</span>
+                </div>
 
-    let tones = [440];
+                {tradeLoading ? (
+                  <p className="subtle-text">Chargement...</p>
+                ) : incomingTrades.length === 0 ? (
+                  <p className="trade-empty-message">
+                    Tu n'as aucune demande en attente.
+                  </p>
+                ) : (
+                  <div className="trade-request-list">
+                    {incomingTrades.map((trade) => (
+                      <div className="trade-request" key={trade.id}>
+                        <div className="trade-request-top">
+                          <strong>{trade.sender_name}</strong>
+                          <span className="trade-status pending">
+                            EN ATTENTE
+                          </span>
+                        </div>
 
-    if (kind === "card") {
-      tones = rarityTones[rarityClass(rarity)] || [420];
-    } else if (kind === "pack") {
-      tones = [330, 440, 550, 660];
-    } else if (kind === "reveal") {
-      tones = rarityTones[rarityClass(rarity)] || [520, 680];
-    } else if (kind === "trade") {
-      tones = [520, 660, 880];
-    } else if (kind === "success") {
-      tones = [660, 880, 1100];
-    } else if (kind === "error") {
-      tones = [260, 190];
-    }
-
-    const start = context.currentTime;
-
-    tones.forEach((frequency, index) => {
-      const oscillator = context.createOscillator();
-      const gain = context.createGain();
-      const toneStart = start + index * 0.11;
-
-      oscillator.type = kind === "error" ? "triangle" : "sine";
-      oscillator.frequency.setValueAtTime(frequency, toneStart);
-
-      gain.gain.setValueAtTime(0.0001, toneStart);
-      gain.gain.exponentialRampToValueAtTime(0.11, toneStart + 0.025);
-      gain.gain.exponentialRampToValueAtTime(0.0001, toneStart + 0.2);
-
-      oscillator.connect(gain);
-      gain.connect(context.destination);
-
-      oscillator.start(toneStart);
-      oscillator.stop(toneStart + 0.22);
-    });
-  } catch (error) {
-    console.warn("Son indisponible :", error);
-  }
-}
-
-function resizeImage(file) {
+                        <div className="trade-request-cards">
+                          <TradeCardPreview
+                            image={trade.offered_image_url}
+                            name={trade.offered_name}
+                            rarity={trade.offered_rarity}
+                          />
+                          <span className="trade-request-arrow">⇄</span>
+                          <TradeCardPreview
+                            image={trade.requested_image_url}
+                            name={trade.requested_name}
+                            rarity={trade.requested_rarity}
+                          />
