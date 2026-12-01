@@ -1,128 +1,96 @@
-              )}
-            </div>
 
-            <form className="admin-form" onSubmit={addCard}>
-              <label>
-                Nom de la carte
-                <input
-                  type="text"
-                  value={cardName}
-                  onChange={(event) => setCardName(event.target.value)}
-                  placeholder="Nom de la personne"
-                  required
-                />
-              </label>
+import React, { useEffect, useState } from "react";
+import { supabase } from "./supabase";
+import "./App.css";
 
-              <label>
-                Rareté
-                <select
-                  value={cardRarity}
-                  onChange={(event) => setCardRarity(event.target.value)}
-                >
-                  <option>Commun</option>
-                  <option>Rare</option>
-                  <option>Épique</option>
-                  <option>Légendaire</option>
-                  <option>Mythique</option>
-                </select>
-              </label>
+const ADMIN_ID = "bae2a36d-22e2-47b8-9839-f0a84ae9a576";
+const BUCKET = "card-images";
+const COOLDOWN_MS = 2 * 60 * 1000;
 
-              <label>
-                Image de la carte
-                <input
-                  id="card-file"
-                  type="file"
-                  accept="image/*"
-                  onChange={(event) =>
-                    setCardImage(event.target.files?.[0] || null)
-                  }
-                  required
-                />
-              </label>
+const RARITY_ORDER = {
+  mythique: 5,
+  legendaire: 4,
+  epique: 3,
+  rare: 2,
+  commun: 1,
+};
 
-              <button
-                className="primary-button auth-submit"
-                type="submit"
-                disabled={addingCard}
-              >
-                {addingCard ? "AJOUT EN COURS..." : "AJOUTER LA CARTE"}
-              </button>
-            </form>
+const RARITY_STATS = [
+  { key: "commun", label: "COMMUNES" },
+  { key: "rare", label: "RARES" },
+  { key: "epique", label: "ÉPIQUES" },
+  { key: "legendaire", label: "LÉGENDAIRES" },
+  { key: "mythique", label: "MYTHIQUES" },
+];
 
-            <div className="admin-catalogue">
-              <h3>CATALOGUE ({cards.length} CARTES)</h3>
+let sharedAudioContext = null;
 
-              <div className="admin-card-list">
-                {cards.map((card) => (
-                  <div className="admin-card-row" key={card.id}>
-                    <img src={card.image_url} alt={card.name} />
-                    <div>
-                      <strong>{card.name}</strong>
-                      <span>{card.rarity}</span>
-                    </div>
-                    <button
-                      className="delete-button"
-                      onClick={() => deleteCard(card)}
-                    >
-                      SUPPRIMER
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
-        )}
-      </main>
+function playGameSound(kind = "click", rarity = "commun", enabled = true) {
+  if (!enabled || typeof window === "undefined") return;
 
-      <footer className="footer">
-        <a className="logo" href="#accueil">
-          PACK<span>CLUB</span>
-        </a>
-        <p>COLLECTIONNE. DÉCOUVRE. RECOMMENCE.</p>
-        <small>© 2026 PACK CLUB</small>
-      </footer>
+  try {
+    const AudioContextClass =
+      window.AudioContext || window.webkitAudioContext;
 
-      {selectedCard && (
-        <div
-          className="card-modal-backdrop"
-          onClick={() => setSelectedCard(null)}
-          role="presentation"
-        >
-          <div
-            className="card-modal"
-            onClick={(event) => event.stopPropagation()}
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Carte ${selectedCard.name}`}
-          >
-            <button
-              className="card-modal-close"
-              onClick={() => setSelectedCard(null)}
-              aria-label="Fermer"
-            >
-              ×
-            </button>
+    if (!AudioContextClass) return;
 
-            <div className="card-modal-glow"></div>
+    if (!sharedAudioContext) {
+      sharedAudioContext = new AudioContextClass();
+    }
 
-            <div className="card-modal-card">
-              <Card card={selectedCard} interactive={false} />
-            </div>
+    const context = sharedAudioContext;
 
-            <div className="card-modal-details">
-              <span className="eyebrow">PACK CLUB COLLECTOR</span>
-              <h2>{selectedCard.name}</h2>
-              <span
-                className={`modal-rarity rarity-text-${rarityClass(
-                  selectedCard.rarity
-                )}`}
-              >
-                {selectedCard.rarity}
-              </span>
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+    if (context.state === "suspended") {
+      context.resume();
+    }
+
+    const rarityTones = {
+      commun: [420],
+      rare: [520, 680],
+      epique: [580, 760, 920],
+      legendaire: [650, 850, 1050],
+      mythique: [520, 740, 980, 1250],
+    };
+
+    let tones = [440];
+
+    if (kind === "card") {
+      tones = rarityTones[rarityClass(rarity)] || [420];
+    } else if (kind === "pack") {
+      tones = [330, 440, 550, 660];
+    } else if (kind === "reveal") {
+      tones = rarityTones[rarityClass(rarity)] || [520, 680];
+    } else if (kind === "trade") {
+      tones = [520, 660, 880];
+    } else if (kind === "success") {
+      tones = [660, 880, 1100];
+    } else if (kind === "error") {
+      tones = [260, 190];
+    }
+
+    const start = context.currentTime;
+
+    tones.forEach((frequency, index) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      const toneStart = start + index * 0.11;
+
+      oscillator.type = kind === "error" ? "triangle" : "sine";
+      oscillator.frequency.setValueAtTime(frequency, toneStart);
+
+      gain.gain.setValueAtTime(0.0001, toneStart);
+      gain.gain.exponentialRampToValueAtTime(0.11, toneStart + 0.025);
+      gain.gain.exponentialRampToValueAtTime(0.0001, toneStart + 0.2);
+
+      oscillator.connect(gain);
+      gain.connect(context.destination);
+
+      oscillator.start(toneStart);
+      oscillator.stop(toneStart + 0.22);
+    });
+  } catch (error) {
+    console.warn("Son indisponible :", error);
+  }
 }
+
+function resizeImage(file) {
