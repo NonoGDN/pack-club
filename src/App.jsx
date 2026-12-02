@@ -229,6 +229,12 @@ export default function App() {
   const [loading, setLoading] = useState(true);
   const [collectionLoading, setCollectionLoading] = useState(false);
 
+  // État global du site : seul le compte administrateur peut le modifier.
+  const [siteOpen, setSiteOpen] = useState(true);
+  const [siteStatusLoading, setSiteStatusLoading] = useState(true);
+  const [siteStatusBusy, setSiteStatusBusy] = useState(false);
+  const [siteStatusError, setSiteStatusError] = useState("");
+
   const [authMode, setAuthMode] = useState("login");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
@@ -323,6 +329,38 @@ export default function App() {
   const tradeHistory = tradeRequests.filter(
     (trade) => trade.status !== "pending"
   );
+
+  // Récupère l'état du site au chargement puis le vérifie régulièrement.
+  // En cas d'erreur, les visiteurs ne peuvent pas accéder au jeu par défaut.
+  useEffect(() => {
+    let active = true;
+
+    async function refreshSiteStatus() {
+      const { data, error } = await supabase.rpc("get_site_status");
+
+      if (!active) return;
+
+      if (error || typeof data !== "boolean") {
+        setSiteOpen(false);
+        setSiteStatusError(
+          error?.message || "Le statut du site n'a pas pu être vérifié."
+        );
+      } else {
+        setSiteOpen(data);
+        setSiteStatusError("");
+      }
+
+      setSiteStatusLoading(false);
+    }
+
+    refreshSiteStatus();
+    const interval = setInterval(refreshSiteStatus, 5000);
+
+    return () => {
+      active = false;
+      clearInterval(interval);
+    };
+  }, []);
 
   useEffect(() => {
     let mounted = true;
@@ -899,6 +937,45 @@ export default function App() {
     setAdminPlayerLoading(false);
   }
 
+  async function toggleSiteStatus() {
+    if (!isAdmin || siteStatusBusy) return;
+
+    const nextStatus = siteStatusError ? true : !siteOpen;
+    const action = nextStatus ? "ouvrir" : "fermer";
+
+    if (
+      !window.confirm(
+        `Veux-tu vraiment ${action} PACK CLUB pour tous les joueurs ?`
+      )
+    ) {
+      return;
+    }
+
+    setSiteStatusBusy(true);
+    setErrorMessage("");
+    setMessage("");
+
+    const { data, error } = await supabase.rpc("set_site_status", {
+      p_is_open: nextStatus,
+    });
+
+    if (error) {
+      setSiteStatusError(error.message);
+      setErrorMessage("Impossible de modifier l'accès au site : " + error.message);
+    } else {
+      const confirmedStatus = typeof data === "boolean" ? data : nextStatus;
+      setSiteOpen(confirmedStatus);
+      setSiteStatusError("");
+      setMessage(
+        confirmedStatus
+          ? "PACK CLUB est maintenant ouvert à tous les joueurs."
+          : "PACK CLUB est maintenant fermé aux autres joueurs."
+      );
+    }
+
+    setSiteStatusBusy(false);
+  }
+
   async function togglePlayerBan(playerId, shouldBan) {
     const player = adminPlayerResults.find(
       (item) => item.user_id === playerId
@@ -951,6 +1028,41 @@ export default function App() {
           PACK<span>CLUB</span>
         </div>
         <p>Chargement...</p>
+      </main>
+    );
+  }
+
+  if (!isAdmin && siteStatusLoading) {
+    return (
+      <main className="loading-screen">
+        <div className="loading-logo">
+          PACK<span>CLUB</span>
+        </div>
+        <p>Vérification de la disponibilité...</p>
+      </main>
+    );
+  }
+
+  if (!isAdmin && (!siteOpen || siteStatusError)) {
+    return (
+      <main className="maintenance-screen">
+        <div className="maintenance-card">
+          <div className="maintenance-logo">
+            PACK<span>CLUB</span>
+          </div>
+          <div className="maintenance-indicator">
+            <span />
+            SITE TEMPORAIREMENT INDISPONIBLE
+          </div>
+          <h1>ON REVIENT<br /><span>BIENTÔT.</span></h1>
+          <p>
+            PACK CLUB est momentanément fermé. Réessaie un peu plus tard.
+          </p>
+          <div className="maintenance-footer">
+            <span>PACK CLUB</span>
+            <span>COLLECTIONNE. DÉCOUVRE. RECOMMENCE.</span>
+          </div>
+        </div>
       </main>
     );
   }
@@ -1673,6 +1785,43 @@ export default function App() {
               <div className="eyebrow">ESPACE PRIVÉ</div>
               <h2>ADMINISTRATION</h2>
               <p>Ajoute et gère les cartes du catalogue.</p>
+            </div>
+
+            <div className={`site-control-panel ${siteOpen ? "site-is-open" : "site-is-closed"}`}>
+              <div className="site-control-copy">
+                <span className="site-control-label">ÉTAT DU SITE</span>
+                <strong>
+                  {siteStatusError
+                    ? "STATUT NON VÉRIFIÉ"
+                    : siteOpen
+                    ? "PACK CLUB EST OUVERT"
+                    : "PACK CLUB EST FERMÉ"}
+                </strong>
+                <p>
+                  {siteStatusError
+                    ? "Impossible de récupérer le statut. Tu peux tenter de forcer l'ouverture."
+                    : siteOpen
+                    ? "Tous les joueurs peuvent accéder au jeu."
+                    : "Les autres joueurs voient uniquement l'écran de maintenance."}
+                </p>
+                {siteStatusError && (
+                  <small className="site-control-error">{siteStatusError}</small>
+                )}
+              </div>
+              <button
+                className={`site-toggle-button ${siteOpen && !siteStatusError ? "site-close-button" : "site-open-button"}`}
+                type="button"
+                onClick={toggleSiteStatus}
+                disabled={siteStatusBusy}
+              >
+                {siteStatusBusy
+                  ? "MODIFICATION..."
+                  : siteStatusError
+                  ? "FORCER L'OUVERTURE"
+                  : siteOpen
+                  ? "FERMER LE SITE"
+                  : "OUVRIR LE SITE"}
+              </button>
             </div>
 
             <div className="admin-player-management">
