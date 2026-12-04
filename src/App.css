@@ -2639,3 +2639,93 @@ a { color: inherit; text-decoration: none; }
     flex-direction: column;
   }
 }
+
+/* Connexion réservée à l'administrateur pendant la maintenance */
+.maintenance-admin-login {
+  position: relative;
+  max-width: 430px;
+  margin: 0 auto 38px;
+  padding: 24px;
+  border: 1px solid #b6ff4628;
+  border-radius: 14px;
+  text-align: left;
+  background: #070d0bd9;
+}
+
+.maintenance-login-heading {
+  margin-bottom: 8px;
+  color: var(--green);
+  font-size: 11px;
+  font-weight: 900;
+  letter-spacing: 1.5px;
+}
+
+.maintenance-admin-login > p {
+  margin: 0 0 20px;
+  color: #a4adba;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.maintenance-admin-login form {
+  display: grid;
+  gap: 14px;
+}
+
+.maintenance-admin-login label {
+  display: grid;
+  gap: 7px;
+  color: #dce3dc;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .5px;
+}
+
+.maintenance-admin-login input {
+  width: 100%;
+  min-width: 0;
+  padding: 13px 14px;
+  border: 1px solid #ffffff20;
+  border-radius: 8px;
+  outline: none;
+  background: #111a17;
+  color: #fff;
+  font: inherit;
+  font-size: 13px;
+}
+
+.maintenance-admin-login input:focus {
+  border-color: #b6ff4680;
+  box-shadow: 0 0 0 3px #b6ff4612;
+}
+
+.maintenance-login-button {
+  width: 100%;
+  margin-top: 4px;
+}
+
+.maintenance-auth-message {
+  padding: 10px 12px;
+  border: 1px solid #b6ff4630;
+  border-radius: 8px;
+  background: #b6ff460c;
+  color: #d9ffad;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.maintenance-auth-message.is-error {
+  border-color: #ff6b6b50;
+  background: #ff6b6b10;
+  color: #ffaaaa;
+}
+
+@media (max-width: 520px) {
+  .maintenance-screen {
+    padding: 14px;
+  }
+
+  .maintenance-admin-login {
+    padding: 18px;
+  }
+}
