@@ -675,7 +675,9 @@ export default function App() {
       return;
     }
 
-    if (authMode === "signup") {
+    // Les inscriptions ne sont possibles que lorsque le site est ouvert.
+    // Lorsque le site est fermé, le formulaire sert uniquement à l'admin.
+    if (authMode === "signup" && siteOpen && !siteStatusError) {
       if (username.trim().length < 3) {
         setErrorMessage("Ton pseudo doit contenir au moins 3 caractères.");
         return;
@@ -709,13 +711,21 @@ export default function App() {
         );
       }
     } else {
-      const { error } = await supabase.auth.signInWithPassword({
+      const { data, error } = await supabase.auth.signInWithPassword({
         email: email.trim(),
         password,
       });
 
       if (error) {
         setErrorMessage(error.message);
+      } else if ((!siteOpen || siteStatusError) && data.user?.id !== ADMIN_ID) {
+        // En mode maintenance, même une connexion valide est refusée
+        // à tous les comptes sauf celui de l'administrateur.
+        await supabase.auth.signOut();
+        setErrorMessage(
+          "PACK CLUB est fermé. Seul l'administrateur peut se connecter pour le moment."
+        );
+        setPassword("");
       } else {
         setMessage("Connexion réussie !");
         setPassword("");
@@ -1058,6 +1068,54 @@ export default function App() {
           <p>
             PACK CLUB est momentanément fermé. Réessaie un peu plus tard.
           </p>
+
+          {!user ? (
+            <div className="maintenance-admin-login">
+              <div className="maintenance-login-heading">ACCÈS ADMINISTRATEUR</div>
+              <p>Seul l'administrateur peut se connecter lorsque le site est fermé.</p>
+              <form onSubmit={handleAuth}>
+                <label>
+                  Adresse e-mail
+                  <input
+                    type="email"
+                    value={email}
+                    onChange={(event) => setEmail(event.target.value)}
+                    placeholder="Adresse e-mail administrateur"
+                    autoComplete="username"
+                    required
+                  />
+                </label>
+                <label>
+                  Mot de passe
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    placeholder="Mot de passe"
+                    autoComplete="current-password"
+                    required
+                  />
+                </label>
+                {(message || errorMessage) && (
+                  <div className={`maintenance-auth-message ${errorMessage ? "is-error" : ""}`}>
+                    {errorMessage || message}
+                  </div>
+                )}
+                <button className="primary-button maintenance-login-button" type="submit">
+                  SE CONNECTER EN ADMINISTRATEUR
+                </button>
+              </form>
+            </div>
+          ) : (
+            <div className="maintenance-admin-login">
+              <div className="maintenance-login-heading">ACCÈS RESTREINT</div>
+              <p>Ce compte n'est pas autorisé à accéder au site pendant la maintenance.</p>
+              <button className="secondary-button" type="button" onClick={logout}>
+                SE DÉCONNECTER
+              </button>
+            </div>
+          )}
+
           <div className="maintenance-footer">
             <span>PACK CLUB</span>
             <span>COLLECTIONNE. DÉCOUVRE. RECOMMENCE.</span>
